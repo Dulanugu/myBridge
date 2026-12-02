@@ -13,7 +13,6 @@ from __future__ import annotations
 import collections
 import contextlib
 import dataclasses
-import json
 from collections.abc import Iterable
 from typing import Any
 
@@ -21,8 +20,8 @@ import app.ai_bot
 import app.models
 import app.models.common
 import app.models.hand
-import app.zh
 import app.visibility
+import app.zh
 from app.models.utils import assert_type
 from app.rules import Card as libCard
 from app.rules import Seat

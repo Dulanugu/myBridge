@@ -21,13 +21,13 @@ from django_extensions.db.models import TimeStampedModel  # type: ignore [import
 from django_prometheus.models import ExportModelOperationsMixin  # type: ignore [import-untyped]
 
 import app.zh
-from app.rules import Auction, AuctionException, CBS, HandTranscript, Seat
+from app.rules import CBS, Auction, AuctionException, HandTranscript, Seat
 from app.rules import Bid as libBid
 from app.rules import Call as libCall
 from app.rules import Card as libCard
 from app.rules import Hand as libHand
-from app.rules import PlayError as libPlayError
 from app.rules import Player as libPlayer
+from app.rules import PlayError as libPlayError
 from app.rules import Table as libTable
 from app.sse_channels import SSEChannels
 from app.sse_events import SSEEventTypes, create_player_hand_event

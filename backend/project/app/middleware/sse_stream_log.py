@@ -16,9 +16,8 @@ import logging
 import threading
 import time
 
-from django.http import StreamingHttpResponse
-
 from app.presence import mark_online, player_pk_from_request
+from django.http import StreamingHttpResponse
 
 logger = logging.getLogger(__name__)
 

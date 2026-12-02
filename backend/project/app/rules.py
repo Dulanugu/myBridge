@@ -12,6 +12,7 @@ itself.
 
 from __future__ import annotations
 
+from bridge import auction, card, contract, seat, table, xscript
 from bridge.auction import Auction, AuctionException
 from bridge.card import Card, Rank, Suit
 from bridge.contract import Bid, Call, Contract, Double, Pass, Redouble
@@ -20,11 +21,8 @@ from bridge.seat import Seat
 from bridge.table import Hand, Player, Table
 from bridge.xscript import CBS, BrokenDownScore, HandTranscript, PlayError
 
-# Module aliases so callers that are easiest to keep as `rules.card.Card` (the
-# views) do not have to import the library themselves.
-from bridge import auction, card, contract, seat, table, xscript  # noqa: E402
-
 __all__ = [
+    "auction",
     "Auction",
     "AuctionException",
     "Bid",
@@ -32,7 +30,9 @@ __all__ = [
     "CBS",
     "Call",
     "Card",
+    "card",
     "Contract",
+    "contract",
     "Double",
     "Hand",
     "HandTranscript",
@@ -42,8 +42,11 @@ __all__ = [
     "Rank",
     "Redouble",
     "Seat",
+    "seat",
     "Suit",
     "Table",
+    "table",
+    "xscript",
     "sample_auction",
     "sample_deal",
 ]

@@ -31,13 +31,13 @@ import app.zh
 from app import rules
 from app.models.common import attribute_names
 from app.models.types import PK
+from app.rules import Auction
 from app.views import Forbid, NotFound
 from app.views.misc import (
     AuthedHttpRequest,
     logged_in_as_player_required,
     make_tournament_filter_dropdown_list_items,
 )
-from app.rules import Auction
 
 if TYPE_CHECKING:
     import datetime
