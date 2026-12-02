@@ -1,6 +1,9 @@
-# 桥牌平台（bridge-platform）
+# myBridge
 
 内部桥牌服务：复式比赛 + 教学 + 练习桌，中文界面。
+
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![CI](https://github.com/Dulanugu/myBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Dulanugu/myBridge/actions/workflows/ci.yml)
 
 - 后端：Django 6 + PostgreSQL 17 + Redis + SSE
 - 前端：目前是 Django 服务端渲染；`frontend/` 里是参考用的 React 牌桌（尚未接入）
@@ -48,6 +51,20 @@ docker compose up -d --build       # 首次构建较慢（要编译 DDS）
 - [`docs/桥牌项目对比与整合评估.md`](docs/桥牌项目对比与整合评估.md) —— 与另一个开源项目的对比、整合路线
 - [`docs/仓库整合与合规方案.md`](docs/仓库整合与合规方案.md) —— 许可证、分发边界、行动清单
 - [`docs/related-projects.md`](docs/related-projects.md) —— 可复用的开源项目清单
+
+## 参与开发
+
+`main` 分支受保护：不能强推、不能删除，改动要走 PR。CI 会自动检查密钥泄漏、大文件和 Python 语法。
+
+```bash
+git clone git@github.com:Dulanugu/myBridge.git
+git checkout -b feat/你的功能
+# 改代码……
+git commit -m "说明你改了什么"
+git push -u origin feat/你的功能
+```
+
+然后在 GitHub 上开 Pull Request。
 
 ## 许可证
 
