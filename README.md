@@ -12,12 +12,16 @@
 ## 目录
 
 ```
-backend/     Django 服务（fork 自 offby1/bridge-server，AGPL-3.0）
-deploy/      部署说明与本地改动
-docs/        评估、规划、分工、参考资料
-LICENSES/    第三方许可证全文
-NOTICE       来源与版权声明
-UPSTREAM.md  上游分叉点与同步方法
+backend/      Django 服务（fork 自 offby1/bridge-server，AGPL-3.0）
+  ├── project/    应用代码（模型 / 视图 / 模板 / 静态资源）
+  ├── Dockerfile
+  ├── docker-compose.yaml
+  └── .env.example
+docs/         部署、规划、分工、参考
+.github/      CI（密钥检查、大文件、Python 语法）
+start.ps1     一键启动脚本
+LICENSE       AGPL-3.0 全文
+NOTICE        来源与版权声明
 ```
 
 > 参考用的 React 牌桌（WoW Bridge，MIT）**不在本仓库**，见 [`docs/related-projects.md`](docs/related-projects.md)；
@@ -25,14 +29,21 @@ UPSTREAM.md  上游分叉点与同步方法
 
 ## 快速开始
 
-```bash
-cp .env.example backend/.env       # 填一个 DJANGO_SECRET_KEY
-cd backend
-docker compose up -d --build       # 首次构建较慢（要编译 DDS）
+```powershell
+git clone git@github.com:Dulanugu/myBridge.git
+cd myBridge
+.\start.ps1            # 自动建 .env、构建镜像、起容器、打开浏览器
 ```
 
-打开 <http://localhost:9000>。详细步骤（含 Windows 上的坑）见
-[`deploy/README-local.md`](deploy/README-local.md)。
+也可以手动：
+
+```powershell
+copy backend\.env.example backend\.env    # 把 DJANGO_SECRET_KEY 改成随机 50 位
+cd backend
+docker compose up -d --build
+```
+
+打开 <http://localhost:9000>。更多（含 Windows 上的坑）见 [`docs/deployment.md`](docs/deployment.md)。
 
 ## 现在的状态
 
@@ -50,6 +61,8 @@ docker compose up -d --build       # 首次构建较慢（要编译 DDS）
 ## 路线图与分工
 
 - [`docs/规划.md`](docs/规划.md) —— **当前计划**：2 人分工、6 周排期、技术决策
+- [`docs/deployment.md`](docs/deployment.md) —— 部署、运维命令、踩过的坑
+- [`docs/upstream.md`](docs/upstream.md) —— 从哪 fork 的、怎么同步上游
 - [`docs/分工与路线图.md`](docs/分工与路线图.md) —— 长期：六条工作流、按人数分工、13 周排期
 - [`docs/桥牌项目对比与整合评估.md`](docs/桥牌项目对比与整合评估.md) —— 与另一个开源项目的对比、整合路线
 - [`docs/仓库整合与合规方案.md`](docs/仓库整合与合规方案.md) —— 许可证、分发边界、行动清单
@@ -71,7 +84,7 @@ git push -u origin feat/你的功能
 
 ## 许可证
 
-整体以 **AGPL-3.0** 发布（因为后端派生自 AGPL 项目）。第三方组件许可见 `NOTICE` 与 `LICENSES/`。
+整体以 **AGPL-3.0** 发布（因为后端派生自 AGPL 项目）。第三方组件许可见 `NOTICE`。
 
 > ⚠️ 已知缺口：规则库 `bridge`（gitlab.com/offby1/bridge）**未声明许可证**。
 > 内部使用风险低；对外交付前必须解决（联系作者或重写规则层）。

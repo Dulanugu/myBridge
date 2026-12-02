@@ -35,4 +35,4 @@ git cherry-pick <commit>                          # 挑需要的
 ## 注意
 
 - `backend` 里的 `docker-compose.yaml`、`Dockerfile` 来自上游，但**构建上下文已调整**（从 `../server/` 改为 `backend/` 自身），同步上游时要留意冲突。
-- 本地部署的改动见 `deploy/README-local.md`。
+- 本地部署的改动见 [`deployment.md`](deployment.md)。

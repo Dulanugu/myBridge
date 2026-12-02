@@ -1,0 +1,15 @@
+# 统一换行符，避免 Windows 检出把 shell 脚本变成 CRLF（会让容器报
+# "./start-daphne.sh: cannot execute: required file not found"）
+* text=auto eol=lf
+
+*.sh    text eol=lf
+*.ps1   text eol=crlf
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
