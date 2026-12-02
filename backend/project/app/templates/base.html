@@ -1,0 +1,342 @@
+{% load fastdev %}
+{% load static %}
+{% load base_extras %}
+{% load player_extras %}
+{% load tz_detect %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>
+            {% block title %}
+                桥牌
+            {% endblock title %}
+        </title>
+        <link href="{% static "app/bootstrap-5.3.3-dist/css/bootstrap.min.css" %}"
+              rel="stylesheet">
+        <link href="{% static "app/bridge.css" %}" rel="stylesheet">
+        <link rel="icon" type="image/png" href="{% static "app/spadesuit.png" %}" />
+        <link rel="alternate"
+              type="application/rss+xml"
+              title="桥牌：已完成比赛的牌局记录"
+              href="{% url 'app:tournaments-rss' %}" />
+    </head>
+    {% tz_detect %}
+    {# One SSE connection for the whole page.  htmx's extension attaches each sse-swap #}
+    {# element to the nearest ancestor that owns a connection, so hanging it on <body> #}
+    {# lets the navbar checkbox, the chat log and the hand share a single socket.      #}
+    {# Pages add the channels they need by overriding sse_channels_query.              #}
+    {#                                                                                 #}
+    {# A page where nothing can change should override sse_connection to nothing, and  #}
+    {# spend no connection at all: browsers allow only six per origin, so a tab open on #}
+    {# a finished hand is a tab you can't open on a live one.  read-only_hand.html does #}
+    {# this.  See docs/README.sse.md.                                                  #}
+    <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' {% block sse_connection %}{% if user.is_authenticated %}hx-ext="sse" sse-connect="/events/all/?{% block sse_channels_query %}{% endblock sse_channels_query %}"{% endif %}{% endblock sse_connection %}>
+        <nav class="navbar navbar-expand-lg bg-body-tertiary fixed-top">
+            <div class="container-fluid">
+                <div id="hello-user"
+                     class="navbar-brand d-flex flex-column flex-md-row align-items-start align-items-md-center gap-2">
+                    {% if user.is_authenticated %}
+                        <span>你好，
+                            {% if user.player %}
+                                {{ user.player|player_link }}
+                            {% else %}
+                                {{ user }}
+                            {% endif %}
+                        </span>
+                        <div class="d-flex flex-column flex-md-row align-items-center gap-2 border rounded px-2 px-md-3 py-2">
+                            {% if user.player %}
+                                <form method="post" action="{% url 'app:practice' %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                            class="btn btn-sm btn-success w-100 w-sm-auto"
+                                            title="一个人和三个电脑打一副，不计成绩">练习桌</button>
+                                </form>
+                            {% endif %}
+                            {# No sse-connect here: this rides the shared connection on <body>. #}
+                            <div sse-swap="bot-checkbox"
+                                 hx-target="#bot-plays-for-me-div"
+                                 hx-swap="outerHTML">{% include "bot-checkbox.html" with error_message="" %}</div>
+                            {% if user.player and not user.player.synthetic and user.player.current_hand %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary w-100 w-sm-auto"
+                                        id="hint-button"
+                                        style="visibility: {% if user.player.effective_allow_bot_to_play_for_me or not user.player.is_my_turn_to_interact %}hidden{% else %}visible{% endif %}"
+                                        title="Get a hint for your next move"
+                                        hx-get="{% url 'app:hint' user.player.pk %}"
+                                        hx-target="#hint-modal-body"
+                                        hx-swap="innerHTML"
+                                        hx-indicator="#hint-spinner"
+                                        hx-disabled-elt="this"
+                                        hx-on::after-request="if(event.detail.successful) { bootstrap.Modal.getOrCreateInstance(document.getElementById('hint-modal')).show(); }">
+                                    <span id="hint-spinner"
+                                          class="spinner-border spinner-border-sm htmx-indicator"
+                                          role="status"
+                                          aria-hidden="true"></span>
+                                    给我提示
+                                </button>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <a href="{% url 'app:signup' %}" class="btn btn-sm btn-outline-primary">注册</a>
+                        <a href="{% url 'login' %}" class="btn btn-sm btn-primary">登录</a>
+                    {% endif %}
+                </div>
+                {% if user.is_authenticated %}
+                    <form method="post" action="{% url 'logout' %}" class="d-flex">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-sm">退出</button>
+                        <input type="hidden" name="next" value="/" />
+                    </form>
+                {% endif %}
+                <button class="navbar-toggler position-absolute top-0 end-0 mt-2 me-2"
+                        type="button"
+                        data-bs-toggle="offcanvas"
+                        data-bs-target="#offcanvasNavbar"
+                        aria-controls="offcanvasNavbar"
+                        aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="offcanvas offcanvas-end"
+                     tabindex="-1"
+                     id="offcanvasNavbar"
+                     aria-labelledby="offcanvasNavbarLabel">
+                    <div class="offcanvas-header">
+                        <h5 class="offcanvas-title" id="offcanvasNavbarLabel">桥牌菜单</h5>
+                        <button type="button"
+                                class="btn-close"
+                                data-bs-dismiss="offcanvas"
+                                aria-label="关闭"></button>
+                    </div>
+                    <div class="offcanvas-body">
+                        <ul class="navbar-nav justify-content-end flex-grow-1 pe-3">
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url "app:home" %}">首页</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url "app:lobby" %}">大厅</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url "app:hand-list" %}">牌局</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url "app:tournament-list" %}">比赛</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url "app:board-list" %}">牌副</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url "app:players" %}">牌手</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'app:guide' %}">怎么玩</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ VERSION|gitlab_link }}">版本</a>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </nav>
+        {% ifexists debug %}
+            <h2>调试模式</h2>
+            <div style="display: flex;justify-content: space-around;">
+                <div>
+                    <tt>{{ request.resolver_match.view_name }}</tt>
+                </div>
+                <div>{{ PLATFORM }}</div>
+            </div>
+        {% endifexists %}
+        <div class="row">
+            <div class="col"></div>
+            {% block upper-right-column %}
+            {% endblock upper-right-column %}
+        </div>
+        <div class="row"></div>
+        {% if messages %}
+            <div class="container mt-3">
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show"
+                         role="alert">
+                        {{ message }}
+                        <button type="button"
+                                class="btn-close"
+                                data-bs-dismiss="alert"
+                                aria-label="关闭"></button>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+        <div id="content" class="container">
+            {% block content %}
+            {% endblock content %}
+        </div>
+        <!-- Hint Modal -->
+        <div class="modal fade"
+             id="hint-modal"
+             tabindex="-1"
+             aria-labelledby="hint-modal-label"
+             aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="hint-modal-label">提示</h5>
+                        <button type="button"
+                                class="btn-close"
+                                data-bs-dismiss="modal"
+                                aria-label="关闭"></button>
+                    </div>
+                    <div class="modal-body" id="hint-modal-body">
+                        <!-- Hint content will be loaded here -->
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </body>
+    <!-- see https://docs.sentry.io/platforms/javascript/ -->
+    <script src="{% static 'app/browser.sentry-cdn.com/10.36.0/bundle.tracing.replay.feedback.min.js' %}"></script>
+    <script>
+     window.sentryOnLoad = function () {
+         Sentry.init({
+             dsn: "https://de80d9ce8c1912a65a6ba2f9e7f6e98c@o4507936352501760.ingest.us.sentry.io/4507936354205696",
+
+             // Alternatively, use `process.env.npm_package_version` for a dynamic release version
+             // if your build tool supports it.
+             release: "bridge-server@{{ VERSION }}",
+             integrations: [
+                 Sentry.browserTracingIntegration(),
+                 Sentry.replayIntegration(),
+             ],
+
+             // Set tracesSampleRate to 1.0 to capture 100%
+             // of transactions for tracing.
+             // We recommend adjusting this value in production
+             // Learn more at
+             // https://docs.sentry.io/platforms/javascript/configuration/options/#traces-sample-rate
+             tracesSampleRate: 1.0,
+
+             // Set `tracePropagationTargets` to control for which URLs trace propagation should be enabled
+             tracePropagationTargets: [
+                 "localhost",
+                 /^https:\/\/tail571dc2\.ts\.net/,
+             ],
+
+             // Capture Replay for 10% of all sessions,
+             // plus for 100% of sessions with an error
+             // Learn more at
+             // https://docs.sentry.io/platforms/javascript/session-replay/configuration/#general-integration-configuration
+             replaysSessionSampleRate: 0.1,
+             replaysOnErrorSampleRate: 1.0,
+         });
+     };
+    </script>
+    <script src="{% static 'app/bootstrap-5.3.3-dist/js/bootstrap.bundle.min.js' %}"></script>
+    {# These two files come from the django-eventstream *python* package. #}
+    <script src="{% static 'django_eventstream/eventsource.min.js' %}"></script>
+    <script src="{% static 'django_eventstream/reconnecting-eventsource.js' %}"></script>
+    <script src="{% static 'app/htmx.org@2.0.4.min.js' %}"></script>
+    {% if user.is_authenticated %}
+        <script>
+     // Open the page's single SSE connection ourselves, before htmx's extension gets
+     // the chance, and hand htmx the same object.  Two reasons: we want
+     // ReconnectingEventSource rather than the bare EventSource htmx would construct,
+     // and bridge-game.js needs a reference so it can listen on the same socket
+     // instead of opening a second one.  The URL lives on <body>, so it is written
+     // in exactly one place.
+     //
+     // This runs while the document is still parsing, and module scripts are deferred,
+     // so window.bridgeEventSource exists by the time any of them look for it.
+     // The attribute is the single source of truth about whether this page wants a
+     // connection at all.  Pages where nothing can change -- a finished hand, say --
+     // override the sse_connection block to nothing, and must not end up opening a
+     // stream to the URL "null".
+     const sseUrl = document.body.getAttribute('sse-connect');
+     if (sseUrl) {
+         window.bridgeEventSource = new ReconnectingEventSource(sseUrl);
+         htmx.createEventSource = function () {
+             return window.bridgeEventSource;
+         };
+
+         // Catch up after a reconnect.  The server stores no events, so a Last-Event-ID
+         // buys us nothing and whatever happened while we were away is simply gone; the
+         // only honest recovery is to re-read the page.  That is what this codebase
+         // already does when an incremental update won't serve -- see the phase
+         // transitions in bridge-game.js -- and one connection per page instead of four
+         // makes reconnects rare enough to afford it.
+         //
+         // A page this young can't have missed much, and reloading it wouldn't help.
+         // That also bounds us to one reload per interval if the server is flapping,
+         // since each reload starts the clock again.
+         const TOO_YOUNG_TO_BOTHER_MS = 10000;
+         const loadedAt = Date.now();
+         let everConnected = false;
+
+         window.bridgeEventSource.addEventListener('open', function () {
+             if (!everConnected) {
+                 everConnected = true;
+                 return;
+             }
+             if (Date.now() - loadedAt < TOO_YOUNG_TO_BOTHER_MS) {
+                 console.log('SSE reconnected; page is too fresh to be worth reloading');
+                 return;
+             }
+             console.log('SSE reconnected; reloading to pick up whatever we missed');
+             window.location.reload();
+         });
+
+         // Hand the socket back when we leave.  The server won't notice on its own for
+         // another 55-70s -- django-eventstream only discovers a departed client when a
+         // keep-alive write fails, and it writes every 20s -- and until then the browser
+         // counts this connection against its six-per-origin limit.  Navigate a handful
+         // of times in a minute without this and the browser silently queues everything.
+         //
+         // pagehide rather than beforeunload: it fires on mobile Safari, and on the
+         // back/forward cache path where beforeunload doesn't.
+         window.addEventListener('pagehide', function () {
+             window.bridgeEventSource.close();
+         });
+     }
+
+     // A page restored from the back/forward cache has the connection we just closed,
+     // and its listeners are bound to that dead object, so reopening here would burn a
+     // socket delivering nothing to nobody.  Reload instead: the state is stale anyway
+     // after however long we were away.
+     window.addEventListener('pageshow', function (event) {
+         if (event.persisted) {
+             window.location.reload();
+         }
+     });
+        </script>
+    {% endif %}
+    <script src="{% static 'app/sse.js' %}"></script>
+    {% block scripts %}
+    {% endblock scripts %}
+    <script>
+    // Anything carrying data-confirm asks before it acts.  For steps you can't take
+    // back -- Splitsville while a tournament is running, say -- where the cost isn't
+    // obvious from the button's label.
+    document.addEventListener('click', function(e) {
+        var asker = e.target.closest('[data-confirm]');
+        if (asker && !window.confirm(asker.dataset.confirm)) {
+            e.preventDefault();
+        }
+    });
+    </script>
+    <script>
+    // Dynamically set body padding to match the navbar's actual height
+    (function() {
+        var navbar = document.querySelector('.navbar');
+        if (!navbar) return;
+        function updatePadding() {
+            document.body.style.paddingTop = navbar.offsetHeight + 'px';
+        }
+        updatePadding();
+        new ResizeObserver(updatePadding).observe(navbar);
+    })();
+    </script>
+</html>

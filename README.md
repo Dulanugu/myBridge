@@ -1,0 +1,57 @@
+# 桥牌平台（bridge-platform）
+
+内部桥牌服务：复式比赛 + 教学 + 练习桌，中文界面。
+
+- 后端：Django 6 + PostgreSQL 17 + Redis + SSE
+- 前端：目前是 Django 服务端渲染；`frontend/` 里是参考用的 React 牌桌（尚未接入）
+- 部署：Docker Compose
+
+## 目录
+
+```
+backend/     Django 服务（fork 自 offby1/bridge-server，AGPL-3.0）
+frontend/    React 牌桌界面（fork 自 skyying/bridge-game，MIT，尚未接入）
+deploy/      部署说明与本地改动
+docs/        评估、路线图、分工、参考资料
+LICENSES/    第三方许可证全文
+NOTICE       来源与版权声明
+UPSTREAM.md  上游分叉点与同步方法
+```
+
+## 快速开始
+
+```bash
+cp .env.example backend/.env       # 填一个 DJANGO_SECRET_KEY
+cd backend
+docker compose up -d --build       # 首次构建较慢（要编译 DDS）
+```
+
+打开 <http://localhost:9000>。详细步骤（含 Windows 上的坑）见
+[`deploy/README-local.md`](deploy/README-local.md)。
+
+## 现在的状态
+
+| 功能 | 状态 |
+|---|---|
+| 中文界面 | ✅ 已完成 |
+| 练习桌（你 + 3 个电脑） | ✅ 已完成 |
+| 新手引导页 / 状态提示 | ✅ 已完成 |
+| 比赛轮转与计分 | ✅ 上游已有 |
+| 裁判模式（看四家牌） | ❌ 待做（P2） |
+| 教学模块 | ❌ 待做（P3） |
+| 移动端适配 | ❌ 待做（P1） |
+| 断线重连 / 托管 | ❌ 待做（P1） |
+
+## 路线图与分工
+
+- [`docs/分工与路线图.md`](docs/分工与路线图.md) —— 六条工作流、按人数分工、13 周排期
+- [`docs/桥牌项目对比与整合评估.md`](docs/桥牌项目对比与整合评估.md) —— 与另一个开源项目的对比、整合路线
+- [`docs/仓库整合与合规方案.md`](docs/仓库整合与合规方案.md) —— 许可证、分发边界、行动清单
+- [`docs/related-projects.md`](docs/related-projects.md) —— 可复用的开源项目清单
+
+## 许可证
+
+整体以 **AGPL-3.0** 发布（因为后端派生自 AGPL 项目）。第三方组件许可见 `NOTICE` 与 `LICENSES/`。
+
+> ⚠️ 已知缺口：规则库 `bridge`（gitlab.com/offby1/bridge）**未声明许可证**。
+> 内部使用风险低；对外交付前必须解决（联系作者或重写规则层）。

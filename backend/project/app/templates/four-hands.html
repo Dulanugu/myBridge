@@ -1,0 +1,33 @@
+{% load fastdev %}
+{% load player_extras %}
+<div id="four-hands">
+    <div class="northsouth">
+        <div></div>
+        {# North at the top as per the Bridge Writing Style Guide #}
+        {# https://www.w3schools.com/css/css3_flexbox_container.asp #}
+        <div>
+            {{ card_display.North.player|player_display_name }}:
+            {% include "hand-div.html" with cards=card_display.North.cards id="north" %}
+        </div>
+        <div></div>
+    </div>
+    <div class="eastwest">
+        <div>
+            {{ card_display.West.player|player_display_name }}:
+            {% include "hand-div.html" with cards=card_display.West.cards id="west" %}
+        </div>
+        <div></div>
+        <div>
+            {{ card_display.East.player|player_display_name }}:
+            {% include "hand-div.html" with cards=card_display.East.cards id="east" %}
+        </div>
+    </div>
+    <div class="northsouth">
+        <div></div>
+        <div>
+            {{ card_display.South.player|player_display_name }}:
+            {% include "hand-div.html" with cards=card_display.South.cards id="south" %}
+        </div>
+        <div></div>
+    </div>
+</div>

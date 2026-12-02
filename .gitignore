@@ -1,0 +1,32 @@
+# secrets —— 绝不提交
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+static_root/
+htmlcov/
+.coverage
+
+# node
+node_modules/
+dist/
+npm-debug.log*
+pnpm-debug.log*
+
+# 运行时产物
+*.log
+sqlite3.db
+media/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

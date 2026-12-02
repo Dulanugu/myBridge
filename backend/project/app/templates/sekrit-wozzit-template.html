@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{# Nothing on this page changes by itself, so it spends no SSE connection; the #}
+{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
+{# here, which is a fair trade for a page you're reading rather than playing at. #}
+{# See docs/README.sse.md. #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% block content %}
+    Oh maybe we'll let you futz with {{ hand }}
+    Player who can play is {{ hand.player_who_may_play }}; you are {{ request.user.player }}
+    <form method="post" action="{% url 'app:play-post' %}">
+        {% csrf_token %}
+        {{ form }}
+        <input type="submit" value="play">
+    </form>
+{% endblock content %}

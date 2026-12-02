@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{# Nothing on this page changes by itself, so it spends no SSE connection; the #}
+{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
+{# here, which is a fair trade for a page you're reading rather than playing at. #}
+{# See docs/README.sse.md. #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% block content %}
+    What were you expecting, JSON?
+    {# I exist so that you can use the django debug toolbar to check SQL queries #}
+    <table>
+        <tr>
+            <th>牌副</th>
+            <td>{{ board }}</td>
+        </tr>
+        <tr>
+            <th>table</th>
+            <td>{{ table }}</td>
+        </tr>
+        <tr>
+            <th>tournament</th>
+            <td>{{ tournament }}</td>
+        </tr>
+        <tr>
+            <th>xscript</th>
+            <td>{{ xscript }}</td>
+        </tr>
+    </table>
+{% endblock content %}

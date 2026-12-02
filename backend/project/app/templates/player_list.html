@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+{% extends "base.html" %}
+{# Nothing on this page changes by itself, so it spends no SSE connection; the #}
+{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
+{# here, which is a fair trade for a page you're reading rather than playing at. #}
+{# See docs/README.sse.md. #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% load fastdev %}
+{% load player_extras %}
+{% load render_table from django_tables2 %}
+{% block title %}
+    牌手 {{ table.page.start_index }}–{{ table.page.end_index }}，共 {{ object_list | length }} 位
+{% endblock title %}
+{% block content %}
+    {% block player_list %}
+        <h3>{{ title }} {{ table.page.start_index }}–{{ table.page.end_index }}，共 {{ table.paginator.count }} 位</h3>
+        {% if filter %}
+            <div class="dropdown">
+                <button class="btn btn-secondary dropdown-toggle"
+                        type="button"
+                        id="dropdownMenuButton1"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false">按比赛筛选</button>
+                <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton1">
+                    {% for li in dropdown_list_items %}{{ li }}{% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+        {% render_table table %}
+        {% ifexists create_synth_partner_button %}
+            <form action="{% url 'app:player-create-synthetic-partner' %}"
+                  method="post">
+                {% csrf_token %}
+                {{ create_synth_partner_button }}
+                <input type="hidden" name="next" value="{{ create_synth_partner_next }}" />
+            </form>
+        {% endifexists %}
+    {% endblock player_list %}
+{% endblock content %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{# Nothing on this page changes by itself, so it spends no SSE connection; the #}
+{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
+{# here, which is a fair trade for a page you're reading rather than playing at. #}
+{# See docs/README.sse.md. #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% load static %}
+{% block content %}
+    <!-- **** Begin Fork-Me-On-Gitlab-Ribbon-HTML. See MIT License at https://gitlab.com/seanwasere/fork-me-on-gitlab **** -->
+    <a href="{{ gitlab_homepage }}">
+        <span style="font-family: tahoma;
+                     font-size: 20px;
+                     position:fixed;
+                     top:150px;
+                     right:-45px;
+                     display:block;
+                     -webkit-transform: rotate(45deg);
+                     -moz-transform: rotate(45deg);
+                     background-color:red;
+                     color:white;
+                     padding: 4px 30px 4px 30px;
+                     z-index:99">在 GitLab 上看源码</span>
+    </a>
+    <!-- **** End Fork-Me-On-Gitlab-Ribbon-HTML **** -->
+    <p>欢迎来到桥牌俱乐部。</p>
+    <p>
+        第一次来、不会打桥牌？<a href="{% url 'app:guide' %}">看这里，五分钟上手 →</a>
+    </p>
+    <hr>
+    <img height="628"
+         width="875"
+         src="{% static 'app/A_Friend_in_Need_1903_C.M.Coolidge-875w.jpg' %}"
+         alt="A Friend In Need by C.M. Coolidge" />
+    <h5>本网站使用松饼。继续浏览即表示你同意松饼美味<em>又</em>健康。</h5>
+{% endblock content %}

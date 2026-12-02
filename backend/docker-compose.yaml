@@ -1,0 +1,299 @@
+include:
+  - docker-compose-caddy.yaml
+  - docker-compose-crowdsec.yaml
+
+volumes:
+  django_static_root: {}
+  grafana_data:
+  postgres_data: {}
+  prom_data:
+
+services:
+  django: &django
+    image: bridge-django
+    build:
+      context: ..
+      dockerfile: ./server/Dockerfile
+      labels:
+         info.offby1.bridge.git-version: ${GIT_VERSION:-}
+
+    # So I can run e.g. `py-spy top --pid 21` in a shell in the container
+    cap_add:                    # for [py-spy](https://github.com/benfred/py-spy?tab=readme-ov-file#how-do-i-run-py-spy-in-kubernetes)
+      - SYS_PTRACE
+
+    depends_on:
+      # https://docs.docker.com/reference/compose-file/services/#long-syntax-1
+      django-collected-static:
+        condition: service_completed_successfully
+      django-migrated:
+        condition: service_completed_successfully
+      django-oauth-setup:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_started
+    environment:
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+      DJANGO_SECRET_FILE: /run/secrets/django_secret
+      GOOGLE_OAUTH_CLIENT_ID_FILE: /run/secrets/google_oauth_client_id
+      GOOGLE_OAUTH_CLIENT_SECRET_FILE: /run/secrets/google_oauth_client_secret
+      # Only ai-bot (below) actually calls Claude, but it's harmless for the other
+      # services sharing this block to carry these too -- see docs/ai-bot-plan.md and
+      # docs/ai-bot-cost-controls-plan.md.
+      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
+      AI_BOT_DISABLED: ${AI_BOT_DISABLED:-}
+      # justfile's _deploy overrides this to https://caddy:8443 (see caddy/Caddyfile)
+      # whenever Caddy is actually running (the prod/beta profiles); plain http://django:9000
+      # is only correct under dev_settings, which never sets SECURE_SSL_REDIRECT at all.
+      BRIDGE_BASE_URL: ${BRIDGE_BASE_URL:-http://django:9000}
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-}
+      DOCKER_CONTEXT: ${DOCKER_CONTEXT:-} # so each machine "knows" where it is -- orbstack, hetz, ls, &c
+      HOSTNAME: ${HOSTNAME:-} # for Tailscale hostname detection in setup_oauth
+      PGHOST: postgres
+      PGPASS: postgres
+      PYROSCOPE_HOST: pyroscope
+      REDIS_HOST: redis
+
+    ports:
+      - "127.0.0.1:9000:9000"
+    secrets:
+      - django_secret
+      - google_oauth_client_id
+      - google_oauth_client_secret
+      - anthropic_api_key
+    init: true                  # https://docs.docker.com/reference/compose-file/services/#init
+    volumes:
+      - django_static_root:/bridge/project/static_root
+
+    labels:
+      caddy: ${CADDY_HOSTNAME:-}
+      caddy.reverse_proxy: "{{upstreams 9000}}"
+      # These labels apply the snippets defined in caddy/Caddyfile. The
+      # `_0` and `_1` suffixes are caddy-docker-proxy's way of keeping two
+      # directives of the same name apart, which a bare `caddy.import` on each
+      # line could not do, since label keys must be unique.
+      #
+      # The suffix numbers do not decide which handler runs first. That is
+      # settled by the `order crowdsec before rate_limit` directive in
+      # caddy/Caddyfile, and it has to be, because a banned address must be
+      # refused before it consumes a rate-limit budget.
+      caddy.import_0: crowdsec    # refuse banned IPs; snippet in caddy/Caddyfile
+      caddy.import_1: ratelimit   # tiered rate limits; snippet in caddy/Caddyfile
+      caddy.import_2: junkpaths   # 404 scanner paths before Django sees them; snippet in caddy/Caddyfile
+
+      # This label turns on the access log. Caddy writes none unless asked, so
+      # until this landed the only thing in `docker compose logs caddy` was
+      # Caddy's own runtime log, which is why the `.status` and `.request.*`
+      # filters in `just caddy-log` had nothing to match. The log goes as JSON to
+      # stderr, which is the default output and which Docker captures, so there
+      # is no log file to collect.
+      #
+      # We state `format json` explicitly rather than relying on the default,
+      # because Caddy picks its encoder from whether the writer is a terminal,
+      # and the format is a contract with whatever parses these lines.
+      #
+      # This is part of the plan described at Phase 1 of
+      # docs/perf/crowdsec-plan.md. CrowdSec's hub scenarios parse Caddy access
+      # logs, and running those scenarios unmodified is what earns us the
+      # community blocklist.
+      caddy.log.format: json
+
+    restart: unless-stopped
+    develop:
+      # Create a `watch` configuration to update the app
+      # https://docs.docker.com/compose/file-watch/#compose-watch-versus-bind-mounts
+      watch:
+        # Sync the working directory with the `/app` directory in the container
+        - action: sync+restart
+          path: ./project
+          target: /bridge/project
+  # Plays every allow_bot_to_play_for_me seat -- both synthetic (bot-created)
+  # placeholders and a real human's own delegated seat -- using Claude, falling back
+  # to the same dumb heuristics whenever Claude isn't configured or enabled. See
+  # docs/ai-bot-plan.md and docs/ai-bot-cost-controls-plan.md.
+  ai-bot:
+    <<: *django
+    command: ["uv", "run", "--no-dev", "python", "manage.py", "ai_bot"]
+    ports: []
+    labels: {}
+    depends_on:
+      - django
+
+  # Signups close and play completes at wall-clock times; this is what notices.
+  # Tournaments do not progress past their deadlines while it is down.
+  clock:
+    <<: *django
+    command: ["uv", "run", "--no-dev", "python", "manage.py", "tournament_clock"]
+    ports: []
+    labels: {}
+    depends_on:
+      - django
+
+  # Turns database change notifications into SSE broadcasts (see
+  # docs/README.listen-notify.md). Its advisory lock makes it a singleton, so a
+  # redundant start is harmless.
+  notifier:
+    <<: *django
+    command: ["uv", "run", "--no-dev", "python", "manage.py", "notifier"]
+    ports: []
+    labels: {}
+    # The notifier needs the database (to LISTEN) and Redis (to publish SSE), but
+    # not the web server -- so it can run alongside a native `just runme` django.
+    depends_on:
+      - postgres
+      - redis
+
+
+  django-collected-static:
+    <<: *django
+    command: ["uv", "run", "--no-dev", "python", "manage.py", "collectstatic", "--no-input", "--clear"]
+    restart: "no"
+    ports: []
+    depends_on: []
+
+  django-migrated:
+    <<: *django
+    command: ["uv", "run", "--no-dev", "python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
+    ports: []
+    depends_on:
+      - postgres
+
+  django-oauth-setup:
+    <<: *django
+    command: ["uv", "run", "--no-dev", "python", "manage.py", "setup_oauth"]
+    restart: "no"
+    ports: []
+    depends_on:
+      django-migrated:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_started
+
+  postgres:
+    # Pinned by digest (PostgreSQL 17.11), deliberately, not just for repeatability.
+    # `just prod` runs `docker compose pull` and then `docker compose up postgres redis`.
+    # With a floating `postgres:17` tag, a new upstream point release moves the tag, so
+    # that `up` recreates the container -- restarting the database in the middle of an
+    # app deploy that never asked for it. The previous deploy's django/bot/clock/notifier
+    # are still querying at that moment, and Postgres kills their connections with
+    # SQLSTATE 57P01 ("terminating connection due to administrator command"), which
+    # reaches Sentry looking like a crash. A digest can't move, so a routine deploy
+    # leaves the database alone. Upgrade Postgres by bumping this digest on purpose,
+    # knowing it will restart the database.
+    image: postgres:17@sha256:e38411452a464af89e5adadb8d223bf53b898d47d6ef918b2d58c08707350449
+    environment:
+      # only for initializing the db
+      POSTGRES_DB: bridge
+      POSTGRES_PASSWORD: postgres
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    # https://www.postgresql.org/docs/17/config-setting.html#CONFIG-SETTING-SHELL
+    command:
+      - "postgres"
+
+      # Experience shows we need at least one connection per player.  (It looks like we need one connection per SSE
+      # client)
+      - "--max_connections=200"
+
+      - "--log_min_duration_statement=100"
+
+      # like the default, but includes `%a` for the "application name" (into which some middleware smuggles the request
+      # ID)
+      - "--log_line_prefix='%m [%p] req=%a '"
+
+      # handy for exploring performance
+      # - "--log_statement=all"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username", "postgres"]
+      # Runs the healthcheck every 12 hours.  We don't particularly want this, but we are forced to specify *some*
+      # interval.
+      interval: 12h
+      timeout: 10s
+      retries: 3
+
+      # This is what we really care about -- it amends the "interval" above, by running the health check every second,
+      # stopping after 10 seconds, or if the test succeeds, whichever comes first.
+      start_period: 10s
+      start_interval: 1s
+
+    restart: unless-stopped
+
+  postgres-exporter:
+    profiles:
+      - monitoring
+    depends_on:
+      - postgres
+    restart: unless-stopped
+    environment:
+      - DATA_SOURCE_URI=postgres:5432/postgres?sslmode=disable
+      - DATA_SOURCE_USER=postgres
+      - DATA_SOURCE_PASS=postgres
+    image: quay.io/prometheuscommunity/postgres-exporter
+
+  # Cadged from https://github.com/docker/awesome-compose/blob/master/prometheus-grafana/compose.yaml
+  grafana:
+    build: grafana
+    profiles:
+      - monitoring
+    depends_on:
+      - pyroscope
+      - prometheus
+
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    environment:
+      - GF_DATE_FORMATS_DEFAULT_TIMEZONE=UTC
+      - GF_SECURITY_ADMIN_PASSWORD=grafana
+      - GF_SECURITY_ADMIN_USER=admin
+    volumes:
+      - grafana_data:/var/lib/grafana # saves preferences, I hope
+
+  prometheus:
+    build: prometheus
+    profiles:
+      - monitoring
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+
+    depends_on:
+      - postgres-exporter
+
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+    volumes:
+      - prom_data:/prometheus
+
+  pyroscope:
+    profiles:
+      - monitoring
+    image: grafana/pyroscope
+    ports:
+      - "127.0.0.1:4040:4040"
+
+  redis:
+    # Pinned by digest (Redis 8.12.0), same reasoning as the postgres image above: a
+    # floating tag would let a routine `docker compose pull` swap the image out from
+    # under a running container. Upgrade by bumping this digest on purpose.
+    image: redis:8@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
+    ports:
+      - "127.0.0.1:6379:6379"
+    restart: unless-stopped
+
+secrets:
+  django_secret:
+    environment: "DJANGO_SECRET_KEY"
+  google_oauth_client_id:
+    environment: "GOOGLE_OAUTH_CLIENT_ID"
+  google_oauth_client_secret:
+    environment: "GOOGLE_OAUTH_CLIENT_SECRET"
+  anthropic_api_key:
+    environment: "ANTHROPIC_API_KEY"

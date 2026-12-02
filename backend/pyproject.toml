@@ -1,0 +1,165 @@
+[project]
+name = "bridge_server"
+version = "0.1.0"
+description = "An online bridge game"
+authors = [{ name = "Eric Hanchrow", email = "eric.hanchrow@gmail.com" }]
+requires-python = ">=3.12"
+readme = "README.md"
+dependencies = [
+    "anthropic",
+    "django==6.*",
+    "django-debug-toolbar",
+    "django-dirtyfields>=1.9.0,<2",
+    "django-extensions",
+    "faker>=26.0.0,<27",
+    "more-itertools>=10.3.0,<11",
+    "tqdm",
+    "bridge",
+    "django-eventstream",
+    "daphne",
+    "whitenoise[brotli]>=6.7.0,<7",
+    "retrying>=1.3.4,<2",
+    "sseclient",
+    "requests==2.*",
+    "types-requests==2.*",
+    "platformdirs",
+    "sentry-sdk[django]>=2.29.1,<3",
+    "docutils",
+    "django-fastdev",
+    "psycopg[binary]",
+    "django-log-request-id>=2.1.0,<3",
+    "py-spy>=0.4.0,<0.5",
+    "types-tabulate>=0.9.0.20241207,<0.10",
+    "pyinstrument>=5.0.1,<6",
+    "humanize>=4.11.0,<5",
+    "django-tz-detect>=0.6.0,<0.7",
+    "django-tables2==2.*",
+    "django-prometheus",
+    "pyroscope-io>=0.8.11,<0.9 ; sys_platform != 'darwin'",
+    "django-filter~=25.1",
+    "redis>=6.2.0,<7",
+    "django-browser-reload>=1.21.0",
+    "django-watchfiles>=1.4.0",
+    "django-http-compression>=1.0.0",
+    "django-allauth[socialaccount]>=65.4.0,<66",
+    "django-cors-headers>=4.9.0",
+]
+
+[dependency-groups]
+dev = [
+    "ipython==8.*",
+    "django-coverage-plugin==3.*",
+    "django-types==0.*",
+    "mypy==1.*",
+    "types-tqdm>=4.66.0.20240417,<5",
+    "python-lsp-server[autopep8, flake8, mccabe, pyflakes, pylint, rope, websockets, yapf]",
+    "logging-tree==1.*",
+    # NOTE: ruff's version is ALSO pinned in .pre-commit-config.yaml (the
+    # ruff-pre-commit `rev:`). These two must be kept in sync MANUALLY.
+    "ruff==0.16.*",
+    "ipdb>=0.13.13,<0.14",
+    "pytest-django==4.*",
+    "pytest-profiling==1.*",
+    "pylsp-mypy==0.*",
+    "python-lsp-black==2.*",
+    "pylsp-rope==0.*",
+    "python-lsp-ruff==2.*",
+    "pytest-xdist==3.*",
+    "setproctitle==1.*",
+    "basedpyright>=1.31.6",
+    "playwright>=1.49.0",
+    "pytest-playwright>=0.6.0",
+    "time-machine>=3.2.0",
+]
+
+[tool.basedpyright]
+include = ["project"]
+reportGeneralTypeIssues = false
+reportImplicitOverride = false
+reportImplicitRelativeImport = false
+reportMissingParameterType = false
+reportMissingTypeStubs = false
+reportUndefinedVariable = false
+reportUnknownMemberType = false
+typeCheckingMode = "off"
+
+[tool.uv]
+package = false
+
+# Swiped from https://blog.pecar.me/how-to-safely-update-your-dependencies/
+#exclude-newer = "5 days"
+exclude-newer-package = { django = "1 day" }
+
+[tool.uv.sources]
+# bridge = { path = "../library", editable = true}
+bridge = { git = "https://gitlab.com/offby1/bridge.git", rev = "26677dd9b78e1620272718aa11d6dedde953ff21" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.djlint]
+use_gitignore=true
+ignore="H016,H020,H021,H023,H030,H031"
+# django-fastdev's tag.  Without this djLint treats {% endifexists %} as an orphan and
+# mis-indents everything after it.
+custom_blocks="ifexists"
+
+[tool.mypy]
+exclude = "/migrations/"
+mypy_path = "stubs"
+
+# `django-tz-detect` ships no type information, and we import its middleware in
+# `app/test_tz_detect.py`.
+[[tool.mypy.overrides]]
+module = "tz_detect.*"
+ignore_missing_imports = true
+
+[tool.pydocstyle]
+# Disable pydocstyle entirely.
+# This seems cleaner than uninstalling it.
+# We hates it, we does.
+ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107", "D212", "D213"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+unsafe-fixes = true
+# Mirror the pre-commit hook exclusions so `uv run ruff` and pre-commit agree.
+# ruff 0.16 also began formatting code blocks inside markdown by default; keep
+# docs out of scope for this upgrade.
+extend-exclude = ["*/migrations/*", "*.md"]
+
+[tool.ruff.lint]
+# ruff 0.16 broadened its default `select`. Pin the rule set explicitly so this
+# upgrade preserves the project's historical lint policy: ruff's old default
+# (E4/E7/E9/F) plus isort (I). Adopting the newer defaults is a separate change.
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = ["T201", "T203"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bridge"]  # optional but (in theory) helps grouping.  In practice, doesn't seem to do anything.
+
+[tool.coverage.run]
+dynamic_context = "test_function"
+plugins = [
+    'django_coverage_plugin',
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE="project.test_settings"
+python_files = ["tests.py", "test_*.py", "*_test.py", "testing/python/*.py"]
+log_format = "%(asctime)s %(thread)d %(levelname)s %(filename)s %(lineno)d %(funcName)s %(message)s"
+log_date_format = "%Y-%m-%dT%H:%M:%S"
+markers = [
+    "playwright: marks tests as UI tests (deselect with '-m \"not playwright\"')",
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+]
+filterwarnings = [
+    # Suppress expected database teardown error from live_server fixture
+    # Our pytest_sessionfinish hook cleans up the database after this warning
+    "ignore:Error when trying to teardown test databases.*database.*is being accessed:pytest.PytestWarning",
+    # django-eventstream returns async iterables; pytest-django's live_server uses WSGI,
+    # which falls back to async_to_sync. Production uses Daphne (ASGI), so this is test-only noise.
+    "ignore:StreamingHttpResponse must consume asynchronous iterators:Warning",
+]

@@ -1,0 +1,15 @@
+# Adapted from https://github.com/docker/awesome-compose/blob/18f59bdb09ecf520dd5758fbf90dec314baec545/prometheus-grafana/prometheus/prometheus.yml
+apiVersion: 1
+
+datasources:
+- name: Prometheus
+  type: prometheus
+  url: http://prometheus:9090
+  isDefault: true
+  access: proxy
+  editable: true
+- name: Grafana Pyroscope
+  type: grafana-pyroscope-datasource
+  url: http://pyroscope:4040
+  jsonData:
+    minStep: '15s'

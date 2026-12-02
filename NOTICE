@@ -1,0 +1,40 @@
+# 来源与版权声明（NOTICE）
+
+本产品是以下开源作品的修改版本。修改内容见 `CHANGELOG.md`，来源记录见 `UPSTREAM.md`。
+
+## 1. bridge-server（后端）
+
+- 作者：Eric Hanchrow
+- 许可证：GNU Affero General Public License v3.0（全文见 `LICENSES/AGPL-3.0.txt`）
+- 来源：https://gitlab.com/offby1/bridge-server
+- 用途：Django 复式桥牌服务器（模型、视图、SSE、赛事编排）
+
+## 2. bridge-game / "WoW Bridge"（前端）
+
+- 作者：Chien-Wen Liu（2018）
+- 许可证：MIT（全文见 `LICENSES/MIT-wow-bridge.txt`）
+- 来源：https://github.com/skyying/bridge-game
+- 用途：React 牌桌界面。**注意：名称与 logo 不在此许可范围内**，对外发布需改名换标。
+
+## 3. 运行时依赖
+
+| 依赖 | 许可证 | 用途 |
+|---|---|---|
+| endplay | MIT | 牌局生成/分析/PBN |
+| DDS（Bo Haglund） | Apache-2.0 | 双明手求解（经 endplay 打包） |
+| bridge（offby1） | **未声明**（待确认） | 规则判定；对外交付前必须解决 |
+| Django 及其生态 | BSD-3 | Web 框架 |
+
+## 4. 本项目新增部分
+
+本仓库中以下内容为原创或大幅修改，版权归本项目所有：
+
+- 中文界面与术语体系（`backend/app/zh.py` 及全部模板汉化）
+- 练习桌（`backend/app/practice.py`）
+- 新手引导页、状态提示条
+- 部署脚本与文档（`deploy/`、`docs/`）
+
+## 5. 修改说明
+
+依据 AGPL-3.0，本项目作为整体以 AGPL-3.0 发布；任何通过网络使用本服务的用户，
+均有权获得对应的完整源代码。

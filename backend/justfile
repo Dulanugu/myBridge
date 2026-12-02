@@ -1,0 +1,666 @@
+set unstable
+
+import 'postgres.just'
+
+# https://just.systems/man/en/chapter_32.html?highlight=xdg#xdg-directories1230
+
+DJANGO_SECRET_DIRECTORY := config_directory() / "info.offby1.bridge"
+export DJANGO_SECRET_FILE := DJANGO_SECRET_DIRECTORY / "django_secret_key"
+export GOOGLE_OAUTH_CLIENT_ID_FILE := DJANGO_SECRET_DIRECTORY / "google_oauth_client_id"
+export GOOGLE_OAUTH_CLIENT_SECRET_FILE := DJANGO_SECRET_DIRECTORY / "google_oauth_client_secret"
+export CROWDSEC_API_KEY_FILE := DJANGO_SECRET_DIRECTORY / "crowdsec_api_key"
+# Optional, like the Google OAuth files above: absent means the ai_bot service (see
+# docs/ai-bot-plan.md) just falls back to the dumb heuristics. `just ensure-anthropic-key`
+# explains how to get one; there's no auto-generation, since this has to come from you.
+export ANTHROPIC_API_KEY_FILE := DJANGO_SECRET_DIRECTORY / "anthropic_api_key"
+export DJANGO_SETTINGS_MODULE := env("DJANGO_SETTINGS_MODULE", "project.dev_settings")
+export DOCKER_CONTEXT := env("DOCKER_CONTEXT", if os() == "macos" { "orbstack" } else { "default" })
+export HOSTNAME := env("HOSTNAME", `hostname`)
+
+# Put this project's tools ahead of any global ones.  ruff, mypy, pytest, py-spy and
+# ipython are all installed in ~/.local/bin too, at versions that need not match ours.
+export PATH := justfile_directory() / ".venv" / "bin" + ":" + env("PATH")
+export PYTHONUNBUFFERED := "t"
+
+# Settings to use for tests (overrides the default dev_settings)
+
+TEST_DJANGO_SETTINGS := "project.test_settings"
+DEV_SERVER_PORT := "9000"
+
+# Helper to run pytest with test settings
+[private]
+pytest-test *args:
+    cd project && AI_BOT_DISABLED=1 DJANGO_SETTINGS_MODULE={{ TEST_DJANGO_SETTINGS }} uv run pytest {{ args }}
+
+[private]
+default:
+    just --list
+
+[private]
+django-secret-directory:
+    mkdir -vp "{{ DJANGO_SECRET_DIRECTORY }}"
+
+[parallel]
+[private]
+[script('bash')]
+ensure-django-secret: django-secret-directory
+    set -euo pipefail
+    touch "{{ DJANGO_SECRET_FILE }}"
+    PATH=/opt/homebrew/bin:$PATH # to prefer gnu stat over MacOS stat.
+    if [ ! -f "{{ DJANGO_SECRET_FILE }}" -o $(stat --format=%s "{{ DJANGO_SECRET_FILE }}") -lt 50 ]
+    then
+    python3  -c 'import secrets; print(secrets.token_urlsafe(100))' > "{{ DJANGO_SECRET_FILE }}"
+    fi
+
+# Generate the key Caddy's CrowdSec bouncer uses to authenticate to CrowdSec's local API, if we
+# do not already have one. We pick the value ourselves rather than letting CrowdSec generate it,
+# which avoids a start-order problem: `cscli bouncers add` could only run after CrowdSec was up,
+# but Caddy needs the key at its own startup. Both sides now read the same value from here.
+#
+# The key lives outside the repo, alongside the Django secret, because `git clean -dxff` would
+# throw away anything kept inside it. Losing this file is not a disaster: generate a new one and
+# redeploy, and both sides pick it up together.
+[parallel]
+[private]
+[script('bash')]
+ensure-crowdsec-api-key: django-secret-directory
+    set -euo pipefail
+    touch "{{ CROWDSEC_API_KEY_FILE }}"
+    PATH=/opt/homebrew/bin:$PATH
+    if [ $(stat --format=%s "{{ CROWDSEC_API_KEY_FILE }}") -lt 32 ]
+    then
+    python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "{{ CROWDSEC_API_KEY_FILE }}"
+    fi
+
+# Unlike the "ensure-*" recipes above, this can't manufacture a secret on its own --
+# an Anthropic API key has to come from you. It checks whether app/ai_bot.py (see
+# docs/ai-bot-plan.md) has any way to authenticate -- ANTHROPIC_API_KEY,
+# ANTHROPIC_AUTH_TOKEN, or an `ant auth login` profile -- and if not, prints exactly
+# what to do and exits nonzero, rather than silently falling back to the dumb bidder.
+# Run it directly whenever you want to check.
+[script('bash')]
+ensure-anthropic-key:
+    set -euo pipefail
+    if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+        echo "ANTHROPIC_API_KEY is set."
+        exit 0
+    fi
+    if [ -n "${ANTHROPIC_AUTH_TOKEN:-}" ]; then
+        echo "ANTHROPIC_AUTH_TOKEN is set."
+        exit 0
+    fi
+    if command -v ant >/dev/null 2>&1 && ant auth status >/dev/null 2>&1; then
+        echo "Found an active 'ant auth login' profile."
+        exit 0
+    fi
+    echo "No Anthropic API credentials found. Without them, app/ai_bot.py can not call"
+    echo "Claude, and anything that uses it (e.g. the ai-bot service) silently falls"
+    echo "back to the dumb bridge-library heuristics instead."
+    echo
+    echo "Pick ONE of these, then re-run 'just ensure-anthropic-key' to confirm:"
+    echo
+    echo "  1. (Recommended) Create an API key at:"
+    echo "       https://console.anthropic.com/settings/keys"
+    echo "     then export it in every shell you run the bot from:"
+    echo "       export ANTHROPIC_API_KEY=sk-ant-..."
+    echo "     Env vars do not persist across shells or reboots, so you will need to"
+    echo "     do this again next time -- unless you add it to your shell profile, or"
+    echo "     (better, eventually) this project grows a secret file for it, the way"
+    echo "     it already does for DJANGO_SECRET_FILE and the Google OAuth secrets."
+    echo "     This is also the only option that works unattended -- production has"
+    echo "     no browser and nobody around to log in."
+    echo
+    echo "  2. (Local, interactive use only -- not for production) Install the 'ant'"
+    echo "     CLI, then run:"
+    echo "       ant auth login"
+    echo "     This opens a browser to sign in and stores a profile under"
+    echo "     ~/.config/anthropic/ that the code picks up automatically. It is a"
+    echo "     per-developer, human-in-the-loop credential -- fine for trying this out"
+    echo "     on your own machine, but there is no way to use it on a headless server."
+    exit 1
+
+# Detect "hoseage" caused by me running "orb shell" and building for Ubuntu in this very directory.
+[private]
+[script('bash')]
+die-if-virtualenv-remarkably-hosed:
+    set -euo pipefail
+
+    # I suspect the below craziness only pertains to MacOS.
+    if [ "{{ os() }}" != "macos" ]
+    then
+    exit 0
+    fi
+
+    # If it don't exist, it can't be hosed :-)
+    if [ ! -d .venv ]
+    then
+    exit 0
+    fi
+
+    p=.venv/bin/python
+    if [ ! -h ${p} ]
+    then
+    echo "How come you don't have a symlink named ${p}"
+    exit 1
+    fi
+
+    case $(/bin/realpath -q ${p}) in
+       ""|/usr/bin/python*)
+        echo oh noes! your virtualenv python is bogus
+        ls -l ${p}
+        echo I bet you were running an orb machine
+        echo 'May I recommend "just clean"?'
+        exit 1
+    esac
+
+[group('virtualenv')]
+uv-install: uv-install-no-dev
+    uv sync --quiet
+
+[group('virtualenv')]
+uv-install-no-dev:
+    uv sync --quiet --no-dev
+
+mypy: uv-install ty
+    uv run dmypy run -- .
+
+# Not yet useful, but probably will be soon
+ty: uv-install
+    uvx ty check --quiet --extra-search-path project --extra-search-path stubs || true
+
+alias version := version-file
+
+[private]
+version-file:
+    git log -1 --format='%h %cs' > project/VERSION
+    -git symbolic-ref HEAD > project/GIT_SYMBOLIC_REF
+
+[private]
+pre-commit:
+    -pre-commit install  --hook-type pre-commit --hook-type pre-push
+
+[group('django')]
+[parallel]
+[private]
+all-but-django-prep: pre-commit uv-install pg-start redis
+
+[group('django')]
+[parallel]
+[private]
+manage *options: all-but-django-prep ensure-django-secret version-file
+    cd project && uv run python manage.py {{ options }}
+
+# Rewrite caddy/allowed-paths.caddy from Django's URL configuration.  The Caddy image copies that
+# file in, so `_deploy` depends on this recipe and every deploy rebuilds it.
+[private]
+caddy-allowlist: ensure-django-secret
+    cd project && uv run python manage.py write_caddy_allowlist
+
+[group('django')]
+[script('bash')]
+collectstatic:
+    set -euxo pipefail
+    mkdir -p project/static_root
+    cd project && uv run python manage.py collectstatic --no-input --clear && touch static_root/.gitkeep
+
+[group('django')]
+fixture *options: pg-stop drop migrate (manage "loaddata " + options) (manage "update_redundant_fields")
+    @echo To create a new fixture, do e.g. "just dumpdata"
+
+alias load := fixture
+alias loaddata := fixture
+
+[group('django')]
+dumpdata: all-but-django-prep ensure-django-secret version-file
+    just --no-deps manage dumpdata app auth | jq | ./redact-secrets.sh > {{ datetime_utc("%FT%T%z") }}.json
+    @echo Now move that file to project/app/fixtures
+
+# You can add  --print-sql-location to see a stack trace on *every* *damned* *query* :-)
+[group('django')]
+shell: migrate (manage "shell_plus --print-sql ")
+
+# Like "shell", but has no dependencies, so starts up fast (if stuff is already built).
+[group('django')]
+sp:
+    cd project && uv run python manage.py shell_plus --print-sql
+
+[group('django')]
+makemigrations *options: (manage "makemigrations " + options)
+
+[group('django')]
+migrate: makemigrations create-cache (manage "migrate")
+
+[group('stress')]
+stress *options:
+    docker compose exec django /bridge/.venv/bin/python manage.py big_bot_stress {{ options }}
+
+# TODO -- embed the docker context, or some similar discriminator, into the name of the log file, so that I can tell
+# where the logs came from.
+dump:
+    docker compose logs django > django-{{ datetime_utc("%FT%T%z") }}
+
+dump-ai-bot:
+    docker compose logs ai-bot > ai-bot-{{ datetime_utc("%FT%T%z") }}
+
+# This recipe shows Caddy's interesting log lines, meaning rate-limit rejections,
+# anything at warn level or above, and any access-log entry with a 429 or 5xx
+# status. That last kind only started appearing once we turned the access log on,
+# as Phase 1 of docs/perf/crowdsec-plan.md describes, though the jq below always
+# handled it.
+# Caddy writes JSON to stderr and Docker captures it, so there is no log file
+# to collect and nothing to ship anywhere -- this recipe just filters and reformats
+# what `docker compose logs caddy` already has. Its `ts` field is epoch seconds,
+# which this turns into UTC.
+#
+# The rate limiter logs a rejection at *info* level, and the line carries no HTTP
+# status, so neither a level filter nor a search for "429" finds it. It looks like:
+#
+#   {"level":"info","ts":1787333972.2284505,"logger":"http.handlers.rate_limit",
+#    "msg":"rate limit exceeded","zone":"list_views","wait":0.047427378,
+#    "remote_ip":"200.195.79.237"}
+#
+# Hence the match on the logger name. Note `remote_ip` sits at the top level here,
+# whereas an access-log entry nests it under `.request`.
+#
+# Takes `docker compose logs` options, so: `just caddy-log --since 1h`,
+# `just caddy-log --follow`, `just caddy-log --tail 500`.
+#
+# For the raw lines, including the info-level ones this drops, run
+# `docker compose logs caddy` directly.
+[group('docker')]
+[script('bash')]
+caddy-log *options:
+    set -euo pipefail
+
+    # --no-log-prefix: without it every line arrives as "caddy-1  | {...}" and jq
+    # can't parse it. --raw-input plus `fromjson?` skips the handful of non-JSON
+    # lines Caddy emits before its logger is configured, instead of dying on them.
+    docker compose logs caddy --no-log-prefix {{ options }} |
+        jq --raw-input --raw-output --unbuffered '
+            fromjson?
+            | select(.logger == "http.handlers.rate_limit"
+                     or .level == "warn" or .level == "error"
+                     or .status == 429 or (.status // 0) >= 500)
+            | [ (.ts | floor | todate)
+              , .level
+              , (.logger // "-")
+              , (.remote_ip // .request.remote_ip // "-")
+              , (if .zone then "zone=\(.zone)" else empty end)
+              , (if .wait then "wait=\(.wait * 1000 | round)ms" else empty end)
+              , (if .status then "status=\(.status)" else empty end)
+              , (if .request then "\(.request.method) \(.request.host)\(.request.uri)" else empty end)
+              , "\"\(.msg)\""
+              , (if .error then "error=\"\(.error)\"" else empty end)
+              ]
+            | join(" ")
+        '
+
+# This recipe runs cscli inside the CrowdSec container, so that you can say things like
+# `just cscli metrics`, `just cscli alerts list`, or `just cscli decisions list`. CrowdSec only
+# runs under the prod/beta profiles, so this needs a deployed host, as in
+# `DOCKER_CONTEXT=hetz-bridge-beta just cscli metrics`.
+#
+# Start with `just cscli metrics`. Under "Acquisition Metrics" it shows lines read and lines
+# parsed per source, and a source that reads lines while parsing none means the parser has
+# stopped matching, which is otherwise silent. Some unparsed lines are normal and expected,
+# because Caddy's runtime log shares this stream with its access log and the caddy parser
+# ignores it. See crowdsec/acquis.d/caddy.yaml.
+[doc('Run cscli in the CrowdSec container: `just cscli metrics`')]
+[group('docker')]
+cscli *options:
+    docker compose exec crowdsec cscli {{ options }}
+
+# Register this CrowdSec instance with the central API, once, and restart it so the credentials
+# take effect. Run it against a host the way a deploy does:
+# `DOCKER_CONTEXT=hetz-bridge-beta just crowdsec-register`.
+#
+# This is a one-time step per host rather than something the container does for itself, because of
+# an ordering problem explained in crowdsec/entrypoint.sh: at the point where a wrapper could act,
+# /etc/crowdsec/config.yaml does not exist yet, so cscli cannot run.
+#
+# The recipe refuses to act if credentials are already present, because `cscli capi register` mints
+# a fresh machine identity on every call, and repeating it would leave a trail of abandoned
+# registrations upstream.
+[doc('Register CrowdSec with the central API, once per host')]
+[group('docker')]
+[script('bash')]
+crowdsec-register:
+    set -euo pipefail
+
+    creds=/etc/crowdsec/creds/online_api_credentials.yaml
+
+    if docker compose exec crowdsec test -s "${creds}"
+    then
+        echo "Already registered: ${creds} is non-empty."
+        echo "To re-register deliberately, empty that file first, then run this again."
+        exit 0
+    fi
+
+    # Do NOT redirect this. `cscli capi register` writes the credentials to the configured
+    # credentials_path itself, and prints only log lines on stdout. Capturing stdout into the file
+    # -- which is what the image's own startup script does, since it runs before any path is
+    # configured -- overwrites the real credentials with nothing. That mistake produced a file of
+    # zero bytes and a "missing login field" warning, and cost a wasted registration upstream.
+    docker compose exec crowdsec cscli capi register
+
+    # Fail loudly rather than restarting into a broken state.
+    if ! docker compose exec crowdsec test -s "${creds}"
+    then
+        echo "ERROR: ${creds} is still empty after registering." >&2
+        exit 1
+    fi
+
+    # The running process read the (empty) credentials at startup, so it needs a restart before it
+    # will use them.
+    docker compose restart crowdsec
+
+    echo
+    echo "Registered. Verify with:"
+    echo "  just cscli capi status"
+    echo "  just cscli decisions list --origin CAPI    # entries from the community blocklist"
+    echo
+    echo "Note the origin is CAPI, not 'lists'. 'lists' holds blocklists subscribed through the"
+    echo "console, which we do not use, so it reads 'No active decisions' and looks like failure."
+
+setup-oauth: migrate (manage "setup_oauth")
+
+[group('development')]
+[script('bash')]
+_notests *options: version-file django-superuser migrate create-cache ensure-django-secret
+    set -euxo pipefail
+
+    # Pre-flight check: fail cleanly if port is already in use
+    set +x  # Turn off command echo for cleaner error messages
+    if ! python3 -c "import socket; s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('127.0.0.1', {{ DEV_SERVER_PORT }})); s.close()" 2>/dev/null; then
+        echo "ERROR: Port {{ DEV_SERVER_PORT }} is already in use!"
+        echo "Possible causes:"
+        echo "  - Docker stack is running: Check with 'docker compose ps'"
+        echo "  - Another dev server is running"
+        echo "To fix:"
+        echo "  - Stop Docker: 'docker compose down'"
+        echo "  - Or kill the process using port {{ DEV_SERVER_PORT }}"
+        exit 1
+    fi
+    set -x  # Re-enable command echo
+
+    # Run the change-notifier in Docker (like postgres and redis), so there's a
+    # single notifier servicing this database. --build keeps the image in sync
+    # with the working tree (runme already runs the tests, so the cached rebuild
+    # is negligible); the advisory lock makes a redundant start harmless. The
+    # container needs the same secret env that _deploy sets up.
+    export DJANGO_SECRET_KEY=$(cat "${DJANGO_SECRET_FILE}")
+    export GOOGLE_OAUTH_CLIENT_ID=$(cat "${GOOGLE_OAUTH_CLIENT_ID_FILE:-/dev/null}" 2>/dev/null || echo "")
+    export GOOGLE_OAUTH_CLIENT_SECRET=$(cat "${GOOGLE_OAUTH_CLIENT_SECRET_FILE:-/dev/null}" 2>/dev/null || echo "")
+    export GIT_VERSION="$(cat project/VERSION)"
+    docker compose up --detach --build notifier || echo "WARNING: couldn't start the docker notifier; live updates may not flow"
+
+    cd project
+    uv run python manage.py runserver {{ DEV_SERVER_PORT }} {{ options }}
+
+[group('development')]
+[parallel]
+[script('bash')]
+runme *options: ft (_notests options)
+
+alias runserver := runme
+
+# Run the notifier natively against the working tree -- for iterating on
+# broadcast code with live reload. Stops the Docker notifier first so this one
+# wins the advisory lock; the next `just runme`/`just dev` brings the Docker one back.
+[group('development')]
+[script('bash')]
+notifier: all-but-django-prep ensure-django-secret version-file migrate
+    docker compose stop notifier || true
+    cd project && uv run python manage.py notifier
+
+[parallel]
+curl *options: django-superuser migrate create-cache ensure-django-secret
+    curl -v --cookie cook --cookie-jar cook "{{ options }}"
+
+[script('bash')]
+curl-login:
+    set -euxo pipefail
+    b64_blob=$(echo -n bob:. | base64)
+    header="Authorization: Basic ${b64_blob}"
+    curl --cookie cook --cookie-jar cook --header "${header}" http://localhost:{{ DEV_SERVER_PORT }}/login/
+
+# Exercise the bot API end-to-end: log in, read a hand, make a call, catch an
+# out-of-turn call, and re-read the hand -- see docs/README.api.md and
+# project/app/reference_client.py, the "worked example" client these tests drive.
+# pytest-django's `live_server` fixture starts (and tears down) a real server for the
+# duration of the run, so there's no separate dev server to start or leave running --
+# this just needs Postgres and Redis, which `start` brings up if they aren't already.
+[group('development')]
+exercise-api: start ensure-django-secret
+    just pytest-test -v app/test_reference_client.py
+
+create-cache: (manage "createcachetable")
+
+alias createsuperuser := django-superuser
+alias superuser := django-superuser
+
+[group('django')]
+django-superuser: all-but-django-prep migrate (manage "create_insecure_superuser")
+
+# Run tests with --exitfirst and --failed-first
+[group('development')]
+t *options: makemigrations mypy (test "--exitfirst --failed-first " + options)
+
+# Run individual tests with no dependencies
+k *options:
+    just pytest-test --exitfirst --failed-first --showlocals -s --log-cli-level=DEBUG -vv -k {{ options }}
+
+# Draw a nice entity-relationship diagram
+[group('django')]
+graph: migrate
+    cd project && uv run python manage.py graph_models --no-inheritance app | dot -Tsvg > $TMPDIR/graph.svg
+    open $TMPDIR/graph.svg
+
+# Run all the tests
+[group('development')]
+[script('bash')]
+test *options: makemigrations mypy collectstatic setup-oauth
+    set -euxo pipefail
+    export DJANGO_SETTINGS_MODULE={{ TEST_DJANGO_SETTINGS }}
+    export AI_BOT_DISABLED=1
+    cd project
+
+    pytest_args="--create-db --log-cli-level=WARNING {{ options }}"
+
+    case "${PYINSTRUMENT:-}" in
+    t*)
+      pyinstrument_exe={{ justfile_dir() }}/.venv/bin/pyinstrument
+      uv run coverage run --rcfile={{ justfile_dir() }}/pyproject.toml --branch ${pyinstrument_exe} -m pytest ${pytest_args}
+    ;;
+    *)
+      pytest_exe={{ justfile_dir() }}/.venv/bin/pytest
+      uv run coverage run --rcfile={{ justfile_dir() }}/pyproject.toml --branch ${pytest_exe} ${pytest_args}
+    ;;
+    esac
+
+# Fast tests (i.e., run in parallel)
+[group('development')]
+ft *options: (t "-n 8 " + options)
+
+# Run UI tests with Playwright (visible browser)
+[group('development')]
+ui-test *options:
+    just pytest-test -m playwright --headed {{ options }}
+
+# Run UI tests in headless mode (faster, for CI)
+[group('development')]
+ui-test-headless *options:
+    just pytest-test -m playwright {{ options }}
+
+# Run UI tests on mobile viewport
+[group('development')]
+ui-test-mobile *options:
+    just pytest-test -m playwright --headed --device='"iPhone 12"' {{ options }}
+
+# Display coverage from a test run
+[group('development')]
+[script('bash')]
+cover *options: (test options)
+    set -euox pipefail
+    cd project
+    uv run coverage html --rcfile={{ justfile_dir() }}/pyproject.toml --show-contexts
+    open htmlcov/index.html
+
+# Nix the virtualenv and anything not checked in to git, but leave the database.
+[script('bash')]
+clean:
+    git clean -dxff
+
+[parallel]
+[private]
+docker-prerequisites: version-file orb uv-install-no-dev ensure-django-secret ensure-crowdsec-api-key start
+
+alias dc := dcu
+
+dcu:
+    @echo Use "just dev" now ; false
+
+ensure-git-repo-clean:
+    [[ -z "$(git status --porcelain)" ]]
+
+ensure-branch-is-main:
+    [[ "$(git symbolic-ref HEAD)" = "refs/heads/main" ]]
+
+[private]
+prod-deploy-prerequisites: docker-prerequisites ensure-branch-is-main ensure-git-repo-clean
+
+[continue]
+[private]
+[script('bash')]
+_deploy hostname profile context settings_module *options: caddy-allowlist
+    set -euo pipefail
+
+    # `--no-tail-log` skips the log-following at the very end, which otherwise never
+    # returns on its own. It exists for Claude, who cannot press Ctrl-C. Everything else
+    # in `options` is a service name for `docker compose up` (see `dev-monitoring`).
+    tail_log=1
+    extra_services=()
+    for option in {{ options }}; do
+        if [[ "$option" == "--no-tail-log" ]]; then
+            tail_log=0
+        else
+            extra_services+=("$option")
+        fi
+    done
+
+    export CADDY_HOSTNAME="{{ hostname }}"
+    export COMPOSE_PROFILES={{ profile }} # prod and beta get caddy + monitoring; dev doesn't
+    export DOCKER_CONTEXT={{ context }}   # roughly equivalent to hostname, except for "default"
+    export DJANGO_SECRET_KEY=$(cat "${DJANGO_SECRET_FILE}")
+    export DJANGO_SETTINGS_MODULE={{ settings_module }}
+    # Both caddy and crowdsec read this: Caddy presents it to CrowdSec's local API, and CrowdSec
+    # registers a bouncer holding it. They must agree, which is why one file feeds both.
+    export CROWDSEC_API_KEY=$(cat "${CROWDSEC_API_KEY_FILE}")
+    export GIT_VERSION="$(cat project/VERSION)"
+
+    # Google OAuth credentials (optional - gracefully handles if files don't exist)
+    export GOOGLE_OAUTH_CLIENT_ID=$(cat "${GOOGLE_OAUTH_CLIENT_ID_FILE:-/dev/null}" 2>/dev/null || echo "")
+    export GOOGLE_OAUTH_CLIENT_SECRET=$(cat "${GOOGLE_OAUTH_CLIENT_SECRET_FILE:-/dev/null}" 2>/dev/null || echo "")
+
+    # Anthropic API key for the ai_bot service (optional - absent means it falls back
+    # to the dumb heuristics; see docs/ai-bot-plan.md and `just ensure-anthropic-key`)
+    export ANTHROPIC_API_KEY=$(cat "${ANTHROPIC_API_KEY_FILE:-/dev/null}" 2>/dev/null || echo "")
+
+    # Reclaim what the previous deploy left behind, before we need the room. Every
+    # deploy replaces the `bridge-django` (and caddy/grafana/prometheus) tags, and the
+    # images they used to point at stay on disk as untagged `<none>` layers forever.
+    # On 2026-08-29 that had filled hetz-bridge's 75G disk: 324 images of which 9 were
+    # in use, plus 21G of build cache, and `uv sync` died with ENOSPC mid-build.
+    # `image prune` without `-a` removes only untagged images, so anything a container
+    # references -- including the stack that is still serving traffic right now -- stays.
+    docker image prune --force
+    docker builder prune --force --max-used-space=10GB
+
+    # Ensure the stuff that we depend on is up to date
+    docker compose pull --ignore-buildable
+
+    # Build the shared bridge-django image ONCE. Building it via all five django-*
+    # services in parallel makes them race to export the same tag (buildkit:
+    # image "bridge-django:latest" already exists), so build only `django` here.
+    #
+    # Also build caddy/crowdsec here, while their old containers are still up and
+    # serving traffic, rather than at `up --build` time below. caddy/Dockerfile
+    # compiles a custom Caddy binary from source via xcaddy, which is slow, and
+    # on 2026-09-06 that build ran *after* the disruptive swap step had already
+    # begun, leaving the site unreachable for the full build. Building it early
+    # means the later `up --build` finds a cached image and just swaps containers.
+    if [[ ",${COMPOSE_PROFILES:-}," == *",prod,"* || ",${COMPOSE_PROFILES:-}," == *",beta,"* ]]; then
+        docker compose build django caddy crowdsec
+        # Caddy is actually up under these profiles, so ai_bot can reach it -- see the
+        # `caddy:8443` block in caddy/Caddyfile for why it needs to, instead of talking to
+        # django:9000 directly.
+        export BRIDGE_BASE_URL="https://caddy:8443"
+    else
+        docker compose build django
+    fi
+
+    docker compose up --detach --wait postgres redis # only needed when those services aren't already running
+
+    # Run one-shot setup services (migrations, collectstatic, oauth) with the new image
+    docker compose up --detach --no-deps django-collected-static django-migrated django-oauth-setup
+    docker compose wait                  django-collected-static django-migrated django-oauth-setup
+
+    # Swap in the new django container (and clock, ai-bot, and notifier); --no-deps
+    # avoids restarting postgres/redis/caddy.  --remove-orphans stops and deletes containers
+    # whose service no longer appears in docker-compose.yaml.  Without it, a retired service's
+    # container keeps running its old code against the live database; on 2026-10-25 a leftover
+    # `bot` container raced with ai-bot over hand 341.
+    just dump
+    docker compose up --detach --no-deps --force-recreate --remove-orphans django clock ai-bot notifier ${extra_services[@]+"${extra_services[@]}"}
+
+    # Bring up Caddy and CrowdSec when their profile is active (prod/beta). Like the monitoring
+    # block below, `_deploy` only ups named services, so these need an explicit `up` -- without
+    # this a fresh host never starts them (older hosts only kept caddy alive via
+    # restart:unless-stopped).
+    if [[ ",${COMPOSE_PROFILES:-}," == *",prod,"* || ",${COMPOSE_PROFILES:-}," == *",beta,"* ]]; then
+        docker compose up --detach --build --force-recreate caddy crowdsec
+    fi
+
+    # Bring up the monitoring stack when its profile is active (prod/beta).  `_deploy` only ups
+    # named services, so these need an explicit `up`; the guard keeps them off in dev.
+    # --force-recreate reattaches them to the current network, in case they're stranded leftovers.
+    if [[ ",${COMPOSE_PROFILES:-}," == *",monitoring,"* ]]; then
+        docker compose up --detach --build --force-recreate grafana prometheus postgres-exporter pyroscope
+    fi
+
+    if (( tail_log )); then
+        docker compose logs django --follow || true
+    fi
+
+[group('deploy')]
+prod *options: prod-deploy-prerequisites && (_deploy "bridge.offby1.info" "prod,monitoring" "hetz-bridge" "project.prod_settings" options)
+
+[group('deploy')]
+beta *options: docker-prerequisites && (_deploy "beta.bridge.offby1.info" "beta,monitoring" "hetz-bridge-beta" "project.prod_settings" options)
+
+[group('deploy')]
+dev *options: docker-prerequisites && (_deploy "localhost" "dev" "default" "project.dev_settings" options)
+
+# Like `just dev`, but also brings up the monitoring stack (grafana/prometheus/&c.) locally.
+[group('deploy')]
+dev-monitoring *options: (dev "grafana prometheus postgres-exporter pyroscope " + options)
+
+[group('deploy')]
+mini *options: docker-prerequisites && (_deploy "erics-mac-mini.tail571dc2.ts.net" "beta,monitoring" "mini" "project.prod_settings" options)
+
+# Expose Grafana (3000) and Prometheus (9090) to the tailnet on a deployed host via Tailscale SSH.
+# `tailscale serve` persists on the host and is idempotent, so this is a one-time-per-host setup.
+# Override the host for beta: `just tailscale-serve root@hetz-bridge-beta`.
+#
+# For hetz-bridge and hetz-bridge-beta the ansible-inventory repo now does this for us, in the
+# `publish monitoring ports over tailscale serve` play; run `just tailscale-serve` there instead.
+# This recipe remains for the mac mini, which ansible does not manage because the playbook
+# requires Ubuntu, and as a way to check or repair a host by hand.
+[group('deploy')]
+tailscale-serve ssh_host="root@hetz-bridge":
+    ssh {{ ssh_host }} 'tailscale serve --bg --tcp 3000 tcp://127.0.0.1:3000 \
+        && tailscale serve --bg --tcp 9090 tcp://127.0.0.1:9090 \
+        && tailscale serve status'
+
+# Kill it all.  Kill it all, with fire.
+nuke: clean docker-nuke

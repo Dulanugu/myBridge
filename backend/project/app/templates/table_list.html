@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{# Nothing on this page changes by itself, so it spends no SSE connection; the #}
+{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
+{# here, which is a fair trade for a page you're reading rather than playing at. #}
+{# See docs/README.sse.md. #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% block title %}
+    {{ page_title }}
+{% endblock title %}
+{% block content %}
+    {% block table_list %}
+        <div class="table-responsive">
+            <table class="table table-hover caption-top">
+                {# yep, it's a table of tables #}
+                <caption>{{ page_title }}，共 {{ filtered_count }} 条</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">比赛 #</th>
+                        <th scope="col">牌桌 #</th>
+                        <th scope="col">当前状态</th>
+                        <th scope="col">已打牌副数</th>
+                    </tr>
+                </thead>
+                <tbody class="table-group-divider">
+                    {% for table in page_obj %}
+                        <tr>
+                            <td>{{ table.tournament.display_number }}</td>
+                            <td>{{ table.display_number }}</td>
+                            <td>
+                                {% if table.has_hand %}
+                                    <a href="{% url 'app:hand-dispatch' table.current_hand.pk %}">{{ table.summary_for_this_viewer }}</a>
+                                {% else %}
+                                    {{ table.summary_for_this_viewer }}
+                                {% endif %}
+                            </td>
+                            <td>{{ table.played_hands_string }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "pagination-controls.html" %}
+    {% endblock table_list %}
+{% endblock content %}

@@ -1,0 +1,29 @@
+{% load fastdev %}
+{% load player_extras %}
+{% load base_extras %}
+<div class="carousel-container">
+    <button class="carousel-nav-btn carousel-prev" aria-label="上一页">◄</button>
+    <ul class="carousel">
+        <li class="carousel">
+            {% ifexists card_display.current_player %}
+            <h2>你的手牌（{{ viewers_seat|zh_seat }}家）</h2>
+            {% include "hand-div.html" with cards=card_display.current_player.cards id=viewers_seat.name class="hand bigfont" %}
+        {% else %}
+            没有可显示的 <tt>card_display.current_player</tt>
+        {% endifexists %}
+    </li>
+    {% ifexists card_display.dummy_hand %}
+    <li class="carousel">
+        <h2>明手（{{ dummy_player.name }}，{{ dummy_player.seat|zh_seat }}家）</h2>
+        {% include "hand-div.html" with cards=card_display.dummy_hand.cards id=dummy_player.seat.name class="hand bigfont" %}
+    </li>
+{% endifexists %}
+<li class="carousel">
+    <h2>当前墩</h2>
+    {% ifexists three_by_three_trick_display %}
+    <div id="_3x3-container">{% include "3x3-trick-display.html" %}</div>
+{% endifexists %}
+</li>
+</ul>
+<button class="carousel-nav-btn carousel-next" aria-label="下一页">►</button>
+</div>

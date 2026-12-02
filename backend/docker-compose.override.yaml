@@ -1,0 +1,27 @@
+# Local-only overrides for running this stack on a Windows/Docker Desktop box.
+#
+# 1. The host already runs its own PostgreSQL on 5432, and the containers only
+#    ever reach Postgres over the compose network as "postgres", so we do not
+#    publish that port at all.
+# 2. The image is built manually (see README-local.md), so compose never builds;
+#    the args below only matter if you do run `docker compose build` yourself.
+# 3. The ai-bot poller is not run: the web process now lets bots answer inline
+#    (app/practice.py advance_bots, called from the call/play views), so a second
+#    poller would just race it.
+services:
+  postgres:
+    ports: !reset []
+
+  ai-bot:
+    profiles: ["ai-bot"]
+
+  django:
+    build:
+      dockerfile: ./server/Dockerfile.local
+      args:
+        HTTP_PROXY: http://http.docker.internal:3128
+        HTTPS_PROXY: http://http.docker.internal:3128
+        http_proxy: http://http.docker.internal:3128
+        https_proxy: http://http.docker.internal:3128
+        NO_PROXY: localhost,127.0.0.1,postgres,redis,django,http.docker.internal
+        no_proxy: localhost,127.0.0.1,postgres,redis,django,http.docker.internal

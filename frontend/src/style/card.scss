@@ -1,0 +1,65 @@
+$card-w: 100px;
+$card-bg: #FCFBF8;
+$card-red:#FF525D;
+$card-black:#222222;
+
+.card, .flip-down {
+  // border: 10px solid rgba(37,37,37,0.20);
+  background-color: rgba(0, 0, 0, 0.18);
+  -moz-box-shadow:0px 0px 20px rgba(#000000, 0.1);
+  -webkit-box-shadow:0px 0px 20px rgba(#000000, 0.1);
+  box-shadow:0px 0px 20px rgba(#000000, 0.1);
+  width: $card-w;
+  padding: 5px;
+  height: 123px;
+  border-radius: 10px;
+  margin-bottom: 5px;
+  transition: all 0.2s;
+  .card-inner{
+    background-color: rgba(255, 251, 248, 1);
+    border-radius: 5px;
+    height: 100%;
+    padding: 5px;
+  }
+  .value{
+    margin-left: 4px;
+    font-size: 20px;
+    font-weight: 800;
+  }
+  .red{
+    color:$card-red;
+  } 
+  .black{
+    color: $card-black;
+  }
+  .large-shape{
+    position: absolute;
+    top: 40%;
+    left: 50%;
+    transform: translateX(-27%);
+  }
+
+}
+
+.flip-down{
+  background-color: #AFB9C4;
+  .card-inner{
+    background-color: #4A90E2;
+  }
+}
+
+
+.click-able{
+  transform: translateY(0%);
+  transition: all 0.2s;
+  cursor: pointer;
+  &:hover{
+    transform: translateY(-10%);
+    transition: all 0.2s;
+    cursor: pointer;
+    .card-inner{
+      background-color: #fff;
+    }
+  }
+
+}
