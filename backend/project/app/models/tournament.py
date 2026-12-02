@@ -274,6 +274,14 @@ class Tournament(models.Model):
         default=1.0,
     )
 
+    auto_play_after_seconds = models.FloatField(
+        db_comment=(
+            "How long an offline player gets before the bot plays their turn. "
+            "0 disables automatic play."
+        ),
+        default=120.0,
+    )
+
     objects = TournamentManager()
 
     @property
@@ -772,6 +780,8 @@ class TournamentAdmin(admin.ModelAdmin):
     list_display = [
         "display_number",
         "is_complete",
+        "tempo_seconds",
+        "auto_play_after_seconds",
         "signup_deadline_tz",
         "play_completion_deadline_tz",
     ]

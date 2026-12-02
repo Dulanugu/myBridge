@@ -18,6 +18,8 @@ import time
 
 from django.http import StreamingHttpResponse
 
+from app.presence import mark_online, player_pk_from_request
+
 logger = logging.getLogger(__name__)
 
 _stream_ids = itertools.count(1)
@@ -63,6 +65,9 @@ class SSEStreamLoggingMiddleware:
         stream_id = next(_stream_ids)
         path = request.get_full_path()
         started = time.monotonic()
+        player_pk = player_pk_from_request(request)
+        if player_pk is not None:
+            mark_online(player_pk)
         _opened(stream_id, path)
 
         # GeneratorExit means the server closed the generator without exhausting it,
@@ -74,6 +79,8 @@ class SSEStreamLoggingMiddleware:
                 reason = "exhausted"
                 try:
                     async for chunk in inner_async:
+                        if player_pk is not None:
+                            mark_online(player_pk)
                         yield chunk
                 except GeneratorExit:
                     reason = "client disconnected"
@@ -91,7 +98,10 @@ class SSEStreamLoggingMiddleware:
             def wrapper():
                 reason = "exhausted"
                 try:
-                    yield from inner_sync
+                    for chunk in inner_sync:
+                        if player_pk is not None:
+                            mark_online(player_pk)
+                        yield chunk
                 except GeneratorExit:
                     reason = "client disconnected"
                     raise

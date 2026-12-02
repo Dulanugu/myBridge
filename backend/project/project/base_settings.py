@@ -174,6 +174,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "app.presence.PresenceMiddleware",
     "app.middleware.simple_access_log.RequestLoggingMiddleware",
     "app.middleware.sse_stream_log.SSEStreamLoggingMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
