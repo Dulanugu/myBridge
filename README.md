@@ -47,7 +47,8 @@ docker compose up -d --build       # 首次构建较慢（要编译 DDS）
 
 ## 路线图与分工
 
-- [`docs/分工与路线图.md`](docs/分工与路线图.md) —— 六条工作流、按人数分工、13 周排期
+- [`docs/规划.md`](docs/规划.md) —— **当前计划**：2 人分工、6 周排期、技术决策
+- [`docs/分工与路线图.md`](docs/分工与路线图.md) —— 长期：六条工作流、按人数分工、13 周排期
 - [`docs/桥牌项目对比与整合评估.md`](docs/桥牌项目对比与整合评估.md) —— 与另一个开源项目的对比、整合路线
 - [`docs/仓库整合与合规方案.md`](docs/仓库整合与合规方案.md) —— 许可证、分发边界、行动清单
 - [`docs/related-projects.md`](docs/related-projects.md) —— 可复用的开源项目清单
