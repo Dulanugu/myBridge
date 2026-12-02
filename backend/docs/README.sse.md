@@ -131,6 +131,10 @@ who ticked "let the bot play for me" keep their existing unconditional path. If 
 cache itself fails, presence reports "online", because playing a card for someone who
 is watching is worse than waiting.
 
+This only happens while the `ai-bot` compose service is running. `just _deploy` starts
+it with `django`, `clock` and `notifier`; a `docker compose up -d django` by hand does
+not.
+
 ## When something isn't updating
 
 `app/middleware/sse_stream_log.py` logs every stream's open and close, with a reason, a
