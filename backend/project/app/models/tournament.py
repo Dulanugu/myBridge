@@ -282,6 +282,13 @@ class Tournament(models.Model):
         default=120.0,
     )
 
+    practice_difficulty = models.CharField(
+        choices=[("easy", "简单"), ("normal", "普通")],
+        db_comment="Only meaningful on practice tables; easy plays the lowest legal card.",
+        default="easy",
+        max_length=10,
+    )
+
     objects = TournamentManager()
 
     @property

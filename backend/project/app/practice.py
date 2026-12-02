@@ -134,12 +134,18 @@ def _is_practice_hand(hand: app.models.Hand) -> bool:
     return hand.board.group == PRACTICE_GROUP
 
 
-def create_practice_hand(player: app.models.Player) -> app.models.Hand:
+def create_practice_hand(
+    player: app.models.Player, *, difficulty: str = "easy"
+) -> app.models.Hand:
     """Deal one hand of "you and three bots", and seat everybody.
 
     A player already seated at a *practice* hand gets a fresh deal (the old one is
     abandoned).  A player seated at any other hand is refused, because silently
     unseating them would lose a hand that counts.
+
+    `difficulty` is "easy" (play the lowest legal card) or "normal" (let the
+    double-dummy solver choose). The auction is always Pass, both for simplicity and
+    to keep the human declarer.
     """
     current = player.current_hand
     _tidy_finished_practice_hands()
@@ -155,8 +161,14 @@ def create_practice_hand(player: app.models.Player) -> app.models.Hand:
         elif not current.is_complete and not current.is_abandoned:
             raise PracticeUnavailable(current)
 
+    if difficulty not in ("easy", "normal"):
+        difficulty = "easy"
+
     with transaction.atomic():
-        tournament = app.models.Tournament.objects.create()
+        tournament = app.models.Tournament.objects.create(
+            auto_play_after_seconds=60,
+            practice_difficulty=difficulty,
+        )
 
         # TournamentManager.create() refuses to accept a deadline from non-test
         # code (it wants to compute one), so set it after the fact.
@@ -197,6 +209,8 @@ def advance_bots(hand: app.models.Hand) -> int:
     """
     moved = 0
     client = app.ai_bot.client_if_enabled()
+    is_practice = _is_practice_hand(hand)
+    difficulty = hand.board.tournament.practice_difficulty if is_practice else "easy"
 
     for _ in range(_MAX_BOT_STEPS):
         if hand.is_complete or hand.is_abandoned:
@@ -211,7 +225,7 @@ def advance_bots(hand: app.models.Hand) -> int:
             # 练习桌：电脑一律「不叫」。这样练习者永远是庄家，能完整地叫一次、
             # 并且亲手把两副牌（自己的 + 明手的）都打一遍。电脑跟着叫的话，
             # 练习者常常整局都是明手，什么都没得点。
-            if _is_practice_hand(hand):
+            if is_practice:
                 hand.add_call(call=Pass)
                 logger.debug("practice bot %s passed", actor.name)
                 moved += 1
@@ -240,7 +254,16 @@ def advance_bots(hand: app.models.Hand) -> int:
         if not legal:
             break
 
-        card, reason = app.ai_bot.decide_play(client, xscript, seat, legal)
+        if is_practice and difficulty == "normal":
+            try:
+                card, reason = xscript.slightly_less_dumb_play().card, "练习：普通难度"
+            except Exception:
+                logger.exception("Double-dummy practice play failed; using the easy bot")
+                card, reason = app.ai_bot.decide_play(None, xscript, seat, legal)
+        elif is_practice:
+            card, reason = app.ai_bot.decide_play(None, xscript, seat, legal)
+        else:
+            card, reason = app.ai_bot.decide_play(client, xscript, seat, legal)
         hand.add_play_from_model_player(player=actor, card=card)
         logger.debug("practice bot %s played %s (%s)", actor.name, card, reason)
         moved += 1

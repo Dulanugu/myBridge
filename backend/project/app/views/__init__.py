@@ -101,8 +101,10 @@ def practice_view(request):
         )
         return HttpResponseRedirect(reverse("app:home"))
 
+    difficulty = request.POST.get("difficulty") or request.GET.get("difficulty") or "easy"
+
     try:
-        hand = app.practice.create_practice_hand(player)
+        hand = app.practice.create_practice_hand(player, difficulty=difficulty)
     except app.practice.PracticeUnavailable as busy:
         django_web_messages.warning(
             request,
