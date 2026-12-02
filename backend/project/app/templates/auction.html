@@ -1,37 +1,37 @@
-{% load fastdev %}
-{% load player_extras %}
-<table class="table caption-top"
-       id="auction"
-       style="border: 1px dotted;
-              overflow: auto;
-              height: 10em">
-    <caption>叫牌</caption>
-    <thead>
-        <tr>
-            {% for direction, player in players_starting_with_west %}
-                <th {{ player.style|safe }}>
-                    <i>{{ direction }}</i>
-                    <br>
-                    {{ player.player|styled_link:user }}
-                </th>
-            {% endfor %}
-        </tr>
-    </thead>
-    <tbody class="table-group-divider">
-        {% for row in auction_rows %}
-            <tr>
-                {% for cell in row %}
-                    <td>
-                        {% if cell is not None %}
-                            {% if cell.explanation %}
-                                <span title="{{ cell.explanation }}">{{ cell.html|safe }}</span>
-                            {% else %}
-                                {{ cell.html|safe }}
-                            {% endif %}
-                        {% endif %}
-                    </td>
+{% load fastdev player_extras %}
+{# 叫牌记录。整段会被 SSE 用同名片段替换，所以 id 放在最外层，且不要依赖外层结构。 #}
+<div id="auction" class="auction-panel">
+    <div class="panel-title">叫牌</div>
+    <div class="auction-scroll">
+        <table class="auction-table">
+            <thead>
+                <tr>
+                    {% for direction, player in players_starting_with_west %}
+                        <th class="{{ player.class }}">
+                            <span class="dir">{{ direction }}</span>
+                            {{ player.player|player_link }}
+                        </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in auction_rows %}
+                    <tr>
+                        {% for cell in row %}
+                            <td>
+                                {% if cell is not None %}
+                                    {% if cell.explanation %}
+                                        <span title="{{ cell.explanation }}">{{ cell.html|safe }}</span>
+                                    {% else %}
+                                        {{ cell.html|safe }}
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                        {% endfor %}
+                    </tr>
                 {% endfor %}
-            </tr>
-        {% endfor %}
-    </tbody>
-</table>
+            </tbody>
+        </table>
+        {% if not auction_rows %}<div class="empty">还没有人叫牌</div>{% endif %}
+    </div>
+</div>

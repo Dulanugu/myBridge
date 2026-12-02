@@ -1,49 +1,58 @@
 {% extends "base.html" %}
 {# Nothing on this page changes by itself, so it spends no SSE connection; the #}
-{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
-{# here, which is a fair trade for a page you're reading rather than playing at. #}
-{# See docs/README.sse.md. #}
+{# browser only gets six.  See docs/README.sse.md.                            #}
 {% block sse_connection %}
 {% endblock sse_connection %}
 {% block title %}
-    Review of {{ board }}
+    {{ board }} · 复盘
 {% endblock title %}
 {% block content %}
-    <div>
-        <table class="table caption-top">
-            <caption>Review of {{ board }}</caption>
-            <thead>
-                <tr>
-                    <th>牌局</th>
-                    <th>牌桌</th>
-                    <th>汇总</th>
-                    <th>
-                        {% if viewer_played_this_board %}
-                            Your Side's Score
-                        {% else %}
-                            North/South Score
-                        {% endif %}
-                    </th>
-                </tr>
-            </thead>
-            <tbody class="table-group-divider">
-                {% for h in annotated_hands %}
-                    <tr {% if h.dis_my_hand %}class="table-warning"{% endif %}>
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">{{ board }}</h1>
+            <p class="page-sub">这副牌在各桌的打法与得分</p>
+        </div>
+    </header>
+    <div class="panel">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>牌局</th>
+                        <th>牌桌</th>
+                        <th>汇总</th>
                         <th>
-                            <a href="{% url 'app:hand-dispatch' h.pk %}">{{ h.pk }}</a>
+                            {% if viewer_played_this_board %}
+                                你这一方的得分
+                            {% else %}
+                                南北得分
+                            {% endif %}
                         </th>
-                        <td>
-                            <a href="{% url 'app:hand-dispatch' h.pk %}">{{ h.table_display_number }}</a>
-                        </td>
-                        <td>
-                            <a href="{% url 'app:hand-dispatch' h.pk %}">{{ h.summary_for_this_viewer }}</a>
-                        </td>
-                        <td>
-                            <a href="{% url 'app:hand-dispatch' h.pk %}">{{ h.score_for_this_viewer }}</a>
-                        </td>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for h in annotated_hands %}
+                        <tr {% if h.dis_my_hand %}class="table-warning"{% endif %}>
+                            <th>
+                                <a href="{% url 'app:hand-dispatch' h.pk %}">{{ h.pk }}</a>
+                            </th>
+                            <td>
+                                <a href="{% url 'app:hand-dispatch' h.pk %}">{{ h.table_display_number }}</a>
+                            </td>
+                            <td>
+                                <a href="{% url 'app:hand-dispatch' h.pk %}">{{ h.summary_for_this_viewer }}</a>
+                            </td>
+                            <td>
+                                <a href="{% url 'app:hand-dispatch' h.pk %}">{{ h.score_for_this_viewer }}</a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="4" class="empty">这副牌还没有人打过。</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 {% endblock content %}

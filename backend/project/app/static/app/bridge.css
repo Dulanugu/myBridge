@@ -1,471 +1,1596 @@
-xx* {
-    outline: 1px solid red;
+/* myBridge — 视觉层
+ *
+ * 语言：克制的留白、细线、单一蓝色强调色；牌桌用低饱和深绿托住白牌。
+ * 一切以「看清自己的手牌」优先。
+ *
+ *   :root            设计变量
+ *   .topbar          顶栏
+ *   .page / .panel   普通页面
+ *   .btn             按钮
+ *   .pcard           一张牌（角标 + 中心花色）
+ *   .hand / .hand-fan
+ *   .bridge-table    牌桌
+ *   .bidding-box     叫牌盘
+ *   .auction         叫牌记录
+ */
+
+:root {
+    --bg: #f5f5f7;
+    --surface: #ffffff;
+    --surface-2: #fbfbfd;
+    --ink: #1d1d1f;
+    --ink-2: #6e6e73;
+    --ink-3: #86868b;
+    --line: #e8e8ed;
+    --line-strong: #d2d2d7;
+    --blue: #0071e3;
+    --blue-dark: #0062c4;
+    --green: #1d8a4e;
+    --red: #e30000;
+    --gold: #b8860b;
+    --table-1: #1f4034;
+    --table-2: #14291f;
+    --radius: 18px;
+    --radius-sm: 12px;
+    --pill: 980px;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .06);
+    --shadow-2: 0 8px 30px rgba(0, 0, 0, .08);
+
+    /* 一张牌的尺寸；扇形手牌靠 --overlap 叠放 */
+    --cw: 5.6rem;
+    --ch: 7.5rem;
+    --overlap: -3.3rem;
 }
 
-#four-hands {
-    border: 1px solid;
-    font-family: monospace;
-    padding: 0.5rem;
-    overflow: visible;
+* {
+    box-sizing: border-box;
 }
 
-.northsouth {
-    display: grid;
-    grid-template-columns: 1fr 2fr 1fr;
+html {
+    -webkit-text-size-adjust: 100%;
 }
 
-.eastwest {
-    display: grid;
-    grid-template-columns: 3fr 5vw 3fr;
+body {
+    position: relative;
+    margin: 0;
+    padding-top: 52px;
+    background:
+        radial-gradient(1150px 620px at 6% -14%, rgba(255, 250, 240, .95) 0%, rgba(255, 250, 240, 0) 58%),
+        radial-gradient(1000px 620px at 96% -12%, rgba(0, 113, 227, .10) 0%, rgba(0, 113, 227, 0) 58%),
+        radial-gradient(1100px 720px at 50% 122%, rgba(31, 122, 87, .12) 0%, rgba(31, 122, 87, 0) 62%),
+        linear-gradient(180deg, #f2f1ef 0%, #eaeae8 52%, #e3e6e4 100%);
+    background-attachment: fixed;
 }
 
-/* Mobile: stack East/West vertically instead of side-by-side */
-@media (max-width: 767px) {
-    .northsouth {
-        /* Make North/South full width on mobile instead of 3-column grid */
-        display: block;
-    }
 
-    .northsouth > div:first-child,
-    .northsouth > div:last-child {
-        /* Hide the empty side columns on mobile */
-        display: none;
-    }
-
-    .eastwest {
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-
-    .eastwest > div:nth-child(2) {
-        display: none; /* Hide the empty middle div on mobile */
-    }
-
-    /* Add prominent compass direction labels */
-    #north::before {
-        content: "NORTH ▲";
-        display: block;
-        font-size: 1.25rem;
-        font-weight: bold;
-        color: white;
-        background: #0d6efd;
-        padding: 0.5rem;
-        text-align: center;
-        border-radius: 8px 8px 0 0;
-        margin: -0.3rem -0.3rem 0.5rem -0.3rem;
-    }
-
-    #south::before {
-        content: "SOUTH ▼";
-        display: block;
-        font-size: 1.25rem;
-        font-weight: bold;
-        color: white;
-        background: #0d6efd;
-        padding: 0.5rem;
-        text-align: center;
-        border-radius: 8px 8px 0 0;
-        margin: -0.3rem -0.3rem 0.5rem -0.3rem;
-    }
-
-    #east::before {
-        content: "EAST ▶";
-        display: block;
-        font-size: 1.25rem;
-        font-weight: bold;
-        color: white;
-        background: #28a745;
-        padding: 0.5rem;
-        text-align: center;
-        border-radius: 8px 8px 0 0;
-        margin: -0.3rem -0.3rem 0.5rem -0.3rem;
-    }
-
-    #west::before {
-        content: "WEST ◀";
-        display: block;
-        font-size: 1.25rem;
-        font-weight: bold;
-        color: white;
-        background: #28a745;
-        padding: 0.5rem;
-        text-align: center;
-        border-radius: 8px 8px 0 0;
-        margin: -0.3rem -0.3rem 0.5rem -0.3rem;
-    }
-
-    /* Add border around each hand for clarity */
-    #north, #south, #east, #west {
-        border: 2px solid #dee2e6;
-        border-radius: 8px;
-        padding: 0.3rem;
-        background: #f8f9fa;
-    }
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue",
+        "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -.005em;
 }
 
-/* from https://www.perplexity.ai/search/in-bootstrap-how-can-i-use-the-Tp82tQ57R3emdSxPG.c79g */
-.inactive-button {
-  pointer-events: none;
-  cursor: default;
+a {
+    color: var(--blue);
+    text-decoration: none;
 }
 
-.inactive-button:hover,
-.inactive-button:focus,
-.inactive-button:active {
-  background-color: #0d6efd !important;
-  border-color: #0d6efd !important;
-  color: #fff !important;
-  box-shadow: none !important;
+a:hover {
+    text-decoration: underline;
 }
 
-/* from https://www.perplexity.ai/search/using-css-or-bootstrap-how-can-A5U0WSQKTdS172ms6crEdQ */
-@keyframes throb {
-  0% {
-    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.7);
-  }
-  70% {
-    box-shadow: 0 0 0 20px rgba(255, 215, 0, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0);
-  }
-}
-
-.throb-div {
-  animation: throb 1s infinite;
-}
-
-/* Reserve space for the absolutely-positioned hamburger menu below lg breakpoint */
-@media (max-width: 991px) {
-    .navbar .container-fluid {
-        padding-right: 3.5rem;
-    }
-}
-
-caption {
-    font-size: 1.25em;
+h1, h2, h3, h4 {
+    letter-spacing: -.02em;
     font-weight: 600;
+}
+
+/* ---------- 顶栏 ---------- */
+
+.topbar {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 1030;
+    height: 52px;
+    background: rgba(250, 250, 248, .82);
+    backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid rgba(0, 0, 0, .08);
+}
+
+.topbar-inner {
+    max-width: 1180px;
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    color: var(--ink);
+    font-size: .95rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.brand:hover {
+    text-decoration: none;
+}
+
+.brand-suit {
+    display: inline-grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 7px;
+    background: var(--ink);
+    color: #fff;
+    font-size: .8rem;
+}
+
+.topnav {
+    display: flex;
+    align-items: center;
+    gap: .1rem;
+    flex: 1 1 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.topnav::-webkit-scrollbar {
+    display: none;
+}
+
+.topnav a {
+    padding: .3rem .55rem;
+    border-radius: 8px;
+    color: var(--ink-2);
+    font-size: .82rem;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.topnav a:hover {
+    background: rgba(0, 0, 0, .04);
+    color: var(--ink);
+}
+
+.topnav a.is-active {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    flex: 0 0 auto;
+}
+
+.user-chip {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    font-size: .82rem;
+}
+
+.user-chip a {
+    color: var(--ink);
+    font-weight: 500;
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.user-chip .btn-link {
+    color: var(--ink-3);
+    font-size: .78rem;
+}
+
+.bot-switch {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    margin: 0;
+    font-size: .78rem;
+    color: var(--ink-3);
+}
+
+.bot-switch .form-check-input {
+    margin: 0;
+    cursor: pointer;
+}
+
+.bot-switch .form-check-label {
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.topbar-mobile-toggle {
+    display: none;
+    background: none;
+    border: 0;
+    padding: .3rem;
+    font-size: 1.25rem;
+    line-height: 1;
+    color: var(--ink);
+}
+
+/* ---------- 通用页面 ---------- */
+
+.page {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 3rem 1.25rem 5rem;
+}
+
+.page--wide {
+    max-width: 1180px;
+}
+
+.page--narrow {
+    max-width: 760px;
+}
+
+.page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid rgba(0, 0, 0, .07);
+}
+
+.page-title {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 600;
+    letter-spacing: -.03em;
+    line-height: 1.15;
+}
+
+.page-sub {
+    margin: .4rem 0 0;
+    color: var(--ink-2);
+    font-size: .95rem;
+}
+
+.panel {
+    background: rgba(255, 255, 255, .74);
+    backdrop-filter: saturate(180%) blur(24px);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+    border: 1px solid rgba(255, 255, 255, .65);
+    border-radius: var(--radius);
+    padding: 1.5rem 1.6rem;
+    margin-bottom: 1rem;
+    box-shadow:
+        0 1px 2px rgba(0, 0, 0, .04),
+        0 24px 48px rgba(17, 17, 26, .07);
+}
+
+.panel-title {
+    margin: 0 0 .9rem;
+    font-size: .78rem;
+    font-weight: 600;
+    letter-spacing: .02em;
+    color: var(--ink-3);
+    text-transform: uppercase;
+}
+
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .1rem .55rem;
+    border-radius: var(--pill);
+    background: rgba(0, 113, 227, .1);
+    color: var(--blue);
+    font-size: .76rem;
+    font-weight: 600;
+}
+
+.pill--muted {
+    background: rgba(0, 0, 0, .05);
+    color: var(--ink-2);
+}
+
+.pill--gold {
+    background: rgba(184, 134, 11, .12);
+    color: var(--gold);
+}
+
+.empty {
+    padding: 2.5rem 1rem;
+    text-align: center;
+    color: var(--ink-3);
+    font-size: .9rem;
+}
+
+/* ---------- 按钮 ---------- */
+
+.btn {
+    border-radius: var(--pill);
+    font-size: .86rem;
+    font-weight: 500;
+    padding: .45rem 1rem;
+    border: 1px solid transparent;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.btn-sm {
+    padding: .3rem .8rem;
+    font-size: .8rem;
+}
+
+.btn-lg {
+    padding: .7rem 1.4rem;
+    font-size: 1rem;
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--blue);
+    --bs-btn-border-color: var(--blue);
+    --bs-btn-color: #fff;
+    --bs-btn-hover-bg: var(--blue-dark);
+    --bs-btn-hover-border-color: var(--blue-dark);
+    --bs-btn-active-bg: var(--blue-dark);
+}
+
+.btn-success {
+    --bs-btn-bg: var(--green);
+    --bs-btn-border-color: var(--green);
+    --bs-btn-color: #fff;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--blue);
+    --bs-btn-border-color: var(--blue);
+    --bs-btn-hover-bg: var(--blue);
+    --bs-btn-hover-border-color: var(--blue);
+}
+
+.btn-outline-secondary,
+.btn-outline-danger {
+    --bs-btn-color: var(--ink-2);
+    --bs-btn-border-color: var(--line-strong);
+    --bs-btn-hover-bg: rgba(0, 0, 0, .05);
+    --bs-btn-hover-color: var(--ink);
+    --bs-btn-hover-border-color: var(--line-strong);
+}
+
+.btn-outline-danger {
+    --bs-btn-color: #d70015;
+    --bs-btn-border-color: #f0c9cb;
+    --bs-btn-hover-bg: rgba(215, 0, 21, .08);
+    --bs-btn-hover-color: #d70015;
+}
+
+.btn-link {
+    color: var(--blue);
+    text-decoration: none;
+}
+
+/* ---------- 表格 ---------- */
+
+.table {
+    --bs-table-border-color: var(--line);
+    --bs-table-bg: transparent;
+    margin: 0;
+    font-size: .9rem;
+    border: 0;
+}
+
+.table > tbody > tr > * {
+    background-color: transparent;
+}
+
+.table thead.table-light {
+    border-color: transparent;
+}
+
+.table > :not(caption) > * > * {
+    border-left: 0 !important;
+    border-right: 0 !important;
+}
+
+.table > :not(caption) > * > * {
+    padding: .72rem .6rem;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+}
+
+.table thead th {
+    padding-top: 0;
+    white-space: nowrap;
+    font-size: .78rem;
+    font-weight: 600;
+    color: var(--ink-3);
+    background: transparent;
+    border-bottom: 1px solid var(--line);
+    text-transform: none;
+}
+
+.table tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+.table-hover > tbody > tr:hover > * {
+    --bs-table-bg-state: rgba(0, 0, 0, .025);
+}
+
+caption,
+.table caption {
+    font-size: .82rem;
+    color: var(--ink-3);
+}
+
+.status-pill {
+    display: inline-block;
+    padding: .05rem .5rem;
+    border-radius: var(--pill);
+    background: rgba(0, 0, 0, .05);
+    color: var(--ink-2);
+    font-size: .76rem;
+    white-space: nowrap;
+}
+
+/* ---------- 一张牌 ---------- */
+
+.pcard {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+    width: var(--cw);
+    height: var(--ch);
+    padding: 0;
+    border: 1px solid #d9d9e0;
+    border-radius: 9px;
+    background: linear-gradient(90deg, #fff 0%, #fff 84%, #f4f4f7 100%);
+    color: var(--ink);
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+    box-shadow: -1px 0 0 rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .12), 0 4px 12px rgba(0, 0, 0, .06);
+    transition: transform .16s cubic-bezier(.2, .7, .3, 1), box-shadow .16s ease;
+    user-select: none;
+    overflow: hidden;
+}
+
+.pcard[data-suit="hearts"],
+.pcard[data-suit="diamonds"] {
+    color: var(--red);
+}
+
+.pcard-corner {
+    position: absolute;
+    top: .38rem;
+    left: .48rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1;
+}
+
+.pcard-rank {
+    font-size: 1.3rem;
+    font-weight: 600;
+    letter-spacing: -.02em;
+}
+
+.pcard-suit {
+    font-size: 1.08rem;
+    margin-top: .06rem;
+}
+
+.pcard-pip {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 2.2rem;
+    opacity: .92;
+    padding-top: .35rem;
+}
+
+button.pcard {
+    cursor: pointer;
+}
+
+button.pcard:hover {
+    transform: translateY(-1rem);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, .18);
+    z-index: 5;
+}
+
+.pcard.is-static {
+    cursor: default;
+}
+
+.pcard--dim {
+    opacity: .72;
+}
+
+button.pcard--dim {
+    cursor: default;
+}
+
+button.pcard--dim:hover {
+    transform: none;
+    box-shadow: -1px 0 0 rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .12), 0 4px 12px rgba(0, 0, 0, .06);
+}
+
+.pcard.confirm-click.selected {
+    transform: translateY(-1.5rem);
+    box-shadow: 0 0 0 3px var(--blue), 0 12px 26px rgba(0, 0, 0, .22);
+    z-index: 6;
+}
+
+/* ---------- 手牌（扇形叠放） ---------- */
+
+.hand {
+    display: flex;
+    justify-content: center;
+}
+
+.hand-fan {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 1rem 0 .6rem;
+}
+
+.suit-group {
+    display: flex;
+    align-items: flex-end;
+}
+
+.suit-group + .suit-group {
+    margin-left: .9rem;
+}
+
+.suit-group .pcard {
+    margin-left: var(--overlap);
+}
+
+.suit-group .pcard:first-child {
+    margin-left: 0;
+}
+
+/* 叠放时只让每门最后一张露出中心花色，别的只留左上角，免得半截图案 */
+.suit-group .pcard:not(:last-child) .pcard-pip {
+    display: none;
+}
+
+.hand.is-active .suit-group::after {
+    content: "";
+}
+
+/* 对手的牌：一排牌背 */
+.card-backs {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: .9rem;
+}
+
+.card-back {
+    width: 2.05rem;
+    height: 2.95rem;
+    margin-left: -.82rem;
+    border-radius: 5px;
+    background:
+        linear-gradient(150deg, #4a7d65 0%, #2c5341 100%);
+    border: 1px solid rgba(255, 255, 255, .45);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+}
+
+/* ---------- 牌桌 ---------- */
+
+.bridge-table {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(26rem, 1.7fr) minmax(0, .9fr);
+    grid-template-rows: auto minmax(9rem, 1fr) auto;
+    grid-template-areas:
+        "nw n ne"
+        "w c e"
+        "sw s se";
+    gap: .5rem;
+    padding: 1.6rem 1.5rem;
+    border-radius: 32px;
+    background:
+        radial-gradient(120% 120% at 50% -10%, #27503f 0%, var(--table-1) 45%, var(--table-2) 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .08),
+        0 20px 50px rgba(16, 33, 26, .22);
+    color: #f2f7f3;
+}
+
+.seat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    min-width: 0;
+}
+
+.seat--north { grid-area: n; }
+.seat--west { grid-area: w; }
+.seat--east { grid-area: e; }
+.seat--south { grid-area: s; }
+
+.table-center {
+    grid-area: c;
+    display: grid;
+    place-items: center;
+}
+
+.seat-plate {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    max-width: 100%;
+    padding: .22rem .65rem;
+    border-radius: var(--pill);
+    background: rgba(0, 0, 0, .28);
+    border: 1px solid rgba(255, 255, 255, .14);
+    color: #eaf4ed;
+    font-size: .82rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.seat-plate a {
+    color: inherit;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.seat-plate .dir {
+    color: rgba(255, 255, 255, .55);
+    font-size: .7rem;
+}
+
+.seat-plate .role {
+    color: rgba(255, 255, 255, .55);
+    font-size: .68rem;
+}
+
+.seat-plate.is-turn {
+    background: #fff;
+    border-color: #fff;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.seat-plate.is-turn .dir,
+.seat-plate.is-turn .role {
+    color: var(--ink-3);
+}
+
+.bridge-table .card-back {
+    border-color: rgba(255, 255, 255, .28);
+}
+
+/* 中央：当前这一墩 */
+.three-by-three-trick-display {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(4.4rem, 6.2rem));
+    grid-template-rows: repeat(3, minmax(5.2rem, 6.6rem));
+    place-items: center;
+}
+
+.trick-cell {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+}
+
+.trick-name {
+    display: none;
+}
+
+.trick-card {
+    display: grid;
+    place-items: center;
+    width: 3.9rem;
+    height: 5.4rem;
+    border-radius: 7px;
+    background: #fff;
+    color: var(--ink);
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-size: 1.35rem;
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
+}
+
+.trick-card.hearts,
+.trick-card.diamonds {
+    color: var(--red);
+}
+
+.trick-card.is-empty {
+    background: rgba(255, 255, 255, .05);
+    border: 1px dashed rgba(255, 255, 255, .18);
+    box-shadow: none;
+}
+
+.trick-card.is-empty span {
+    color: transparent !important;
+}
+
+.trick-cell > span {
+    color: rgba(255, 255, 255, .4);
+    font-size: 1rem;
+}
+
+/* ---------- 对局页 ---------- */
+
+.game {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: .75rem 1.75rem 1.25rem;
+}
+
+.game-head {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    flex-wrap: wrap;
+    margin-bottom: .5rem;
+}
+
+.game-meta {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+    flex-wrap: wrap;
+}
+
+.game-meta a {
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.game-board {
+    font-size: .92rem;
+}
+
+.game-contract {
+    padding: .1rem .6rem;
+    border-radius: var(--pill);
+    background: rgba(0, 113, 227, .1);
+    color: var(--blue);
+    font-size: .78rem;
+    font-weight: 600;
+}
+
+.game-score {
+    margin-left: auto;
+    padding: .18rem .7rem;
+    border-radius: var(--pill);
+    background: rgba(0, 0, 0, .05);
+    color: var(--ink-2);
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.game-leave .btn {
+    border: 0;
+    background: transparent;
+    color: var(--ink-3);
+}
+
+.game-leave .btn:hover {
+    background: rgba(0, 0, 0, .05);
+    color: var(--ink);
+}
+
+.game-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 16.5rem;
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.game-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.game-side {
+    display: flex;
+    flex-direction: column;
+    gap: .9rem;
+}
+
+.my-area {
+    margin-top: 0;
+}
+
+.my-hand-head {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+    padding: 0 .25rem .2rem;
+}
+
+.my-hand-title {
+    font-size: .78rem;
+    font-weight: 600;
+    color: var(--ink-3);
+}
+
+.my-hand-seat {
+    font-size: .8rem;
+    color: var(--ink-2);
+}
+
+.my-hand,
+.dummy-hand {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: .2rem .8rem .5rem;
+}
+
+.dummy-hand {
+    margin-bottom: .9rem;
+    background: var(--surface-2);
+}
+
+.dummy-hand .pcard {
+    --cw: 3.8rem;
+    --ch: 5.1rem;
+    --overlap: -2.2rem;
+}
+
+.dummy-hand .pcard-rank {
+    font-size: .95rem;
+}
+
+.dummy-hand .pcard-suit {
+    font-size: .8rem;
+}
+
+.dummy-hand .pcard-pip {
+    font-size: 1.1rem;
+}
+
+.dummy-hand .hand-fan {
+    padding: .45rem 0 .3rem;
+    justify-content: center;
+}
+
+/* 自己的手牌：页面里最大的一张脸 */
+.my-hand .hand-fan {
+    padding: .7rem 0 .35rem;
+}
+
+/* ---------- 叫牌盘 ---------- */
+
+.bidding-zone:empty,
+.bidding-zone .bidding-box.is-disabled {
+    display: none;
+}
+
+.bidding-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem 1.1rem 1.1rem;
+}
+
+.bidding-box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .6rem;
+    margin-bottom: .7rem;
+    font-size: .78rem;
+    color: var(--ink-3);
+}
+
+.bidding-box-head strong {
+    color: var(--ink);
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.bid-grid {
+    display: grid;
+    gap: .3rem;
+}
+
+.bid-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: .3rem;
+}
+
+.bid-row--calls {
+    grid-template-columns: repeat(3, 1fr);
+    margin-bottom: .3rem;
+}
+
+.bid-btn {
+    padding: .38rem .2rem;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: .82rem;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background .12s ease, border-color .12s ease;
+}
+
+.bid-btn:hover {
+    border-color: var(--line-strong);
+    background: rgba(0, 0, 0, .03);
+}
+
+.bid-btn.confirm-click.selected {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+}
+
+.bid-btn:disabled,
+.bid-btn--disabled {
+    background: transparent;
+    border-color: var(--line);
+    color: #c7c7cc;
+    cursor: default;
+}
+
+.bid-btn s {
+    text-decoration: none;
+}
+
+/* ---------- 叫牌记录 ---------- */
+
+.auction-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem 1.1rem 1.1rem;
+}
+
+.auction-panel .panel-title {
+    margin-bottom: .6rem;
+}
+
+.auction-scroll {
+    max-height: 21rem;
+    overflow-y: auto;
+}
+
+.auction-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: .82rem;
+}
+
+.auction-table thead th {
+    padding: 0 .15rem .5rem;
+    border-bottom: 1px solid var(--line);
+    font-size: .68rem;
+    font-weight: 500;
+    color: var(--ink-3);
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.auction-table thead th .dir {
+    display: block;
+    color: var(--ink-3);
+    font-size: .62rem;
+}
+
+.auction-table thead th a {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--ink-2);
+    text-decoration: none;
+}
+
+.auction-table thead th.is-caller a {
+    color: var(--blue);
+    font-weight: 600;
+}
+
+.auction-table tbody td {
+    padding: .32rem .2rem;
+    text-align: center;
+    border-bottom: 1px solid #f2f2f5;
+    font-variant-numeric: tabular-nums;
+}
+
+.auction-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+/* ---------- 状态提示 ---------- */
+
+.status-banner {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    margin: 0 0 .8rem;
+    padding: .6rem .9rem;
+    border-radius: var(--radius-sm);
+    background: rgba(0, 113, 227, .07);
+    color: var(--ink);
+    font-size: .86rem;
+}
+
+.status-banner::before {
+    content: "";
+    width: .45rem;
+    height: .45rem;
+    border-radius: 50%;
+    background: var(--blue);
+    flex: 0 0 auto;
+}
+
+.status-banner--success {
+    background: rgba(29, 138, 78, .09);
+}
+
+.status-banner--success::before {
+    background: var(--green);
+}
+
+.status-banner--warning {
+    background: rgba(184, 134, 11, .1);
+}
+
+.status-banner--warning::before {
+    background: var(--gold);
+}
+
+.status-link {
+    margin-left: auto;
+    color: var(--ink-3);
+    font-size: .78rem;
+    white-space: nowrap;
+}
+
+/* ---------- 复盘页 ---------- */
+
+.bridge-table--review {
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+        "n n n"
+        "w c e"
+        "s s s";
+    padding: 1.2rem;
+}
+
+/* 复盘页把四手牌排成传统桥牌图的样子：白字小牌点，不再画卡面 */
+.bridge-table--review .pcard {
+    --cw: auto;
+    --ch: auto;
+    --overlap: 0;
+    width: auto;
+    height: auto;
+    padding: 0 .1rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #eaf4ed;
+}
+
+.bridge-table--review .pcard[data-suit="hearts"],
+.bridge-table--review .pcard[data-suit="diamonds"] {
+    color: #ff9d92;
+}
+
+.bridge-table--review .suit-group {
+    gap: 1px;
+}
+
+.bridge-table--review .pcard-rank {
+    font-size: .62rem;
+}
+
+.bridge-table--review .pcard-suit {
+    font-size: .5rem;
+}
+
+.bridge-table--review .pcard-pip {
+    display: none;
+}
+
+.bridge-table--review .hand-fan {
+    padding: .2rem 0;
+}
+
+.bridge-table--review .suit-group + .suit-group {
+    margin-left: .55rem;
+}
+
+.review-tricks {
+    margin-top: 1rem;
+}
+
+.review-tricks .trick-winner {
+    color: var(--green);
+    font-weight: 600;
+}
+
+/* ---------- 首页 ---------- */
+
+.hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    gap: 3rem;
+    align-items: center;
+    padding: 3rem 0 4rem;
+}
+
+.hero h1 {
+    margin: .8rem 0 1rem;
+    font-size: clamp(2.2rem, 4vw, 3.2rem);
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -.035em;
+}
+
+.hero p {
+    margin: 0 0 1.6rem;
+    max-width: 26rem;
+    color: var(--ink-2);
+    font-size: 1.05rem;
+    line-height: 1.55;
+}
+
+.hero-art {
+    width: 100%;
+    height: auto;
+    border-radius: 26px;
+    box-shadow: var(--shadow-2);
+}
+
+.hero-actions {
+    display: flex;
+    gap: .6rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 1rem;
+}
+
+.feature {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1.5rem 1.5rem 1.6rem;
+}
+
+.feature h3 {
+    margin: 0 0 .4rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.feature p {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: .88rem;
+    line-height: 1.55;
+}
+
+/* ---------- 玩家页 ---------- */
+
+.player-identity {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.player-avatar {
+    display: grid;
+    place-items: center;
+    width: 3.4rem;
+    height: 3.4rem;
+    border-radius: 50%;
+    background: var(--ink);
+    color: #fff;
+    font-size: 1.3rem;
+    font-weight: 600;
+    flex: 0 0 auto;
+}
+
+.player-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.partner-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.partner-text {
+    margin: 0;
+    color: var(--ink-2);
+}
+
+.chat {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+}
+
+.chat-log {
+    height: 220px;
+    overflow-y: auto;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: .7rem .8rem;
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+    font-size: .86rem;
+}
+
+.chat-input-row {
+    display: flex;
+    gap: .4rem;
+}
+
+.chat-input-row .form-control {
+    flex: 1 1 auto;
+}
+
+.chat-note {
+    margin: 0;
+    color: var(--ink-3);
+    font-size: .74rem;
+}
+
+/* ---------- 杂项 ---------- */
+
+.isoformat {
+    display: none;
 }
 
 .humanize-me {
-    font-family: monospace;
+    color: var(--ink-3);
+    font-size: .82rem;
 }
 
-/* From https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_overflow/CSS_carousels#carousel_with_single_pages */
-
-ul.carousel {
-  width: 100vw; /* Use full width on mobile */
-  height: 70vh;
-  display: flex;
-  anchor-name: --my-carousel;
-  overflow-x: scroll;
-  scroll-marker-group: after;
-  scroll-snap-type: x mandatory;
+.throb-div {
+    animation: throb 1.6s ease-out infinite;
 }
 
-@media (max-width: 767px) {
-  ul.carousel {
-    /* Reduce height on mobile to leave room for content above (contract, trick counts) */
-    height: 60vh;
-  }
+@keyframes throb {
+    0% { background-color: rgba(0, 113, 227, .08); }
+    70% { background-color: rgba(0, 113, 227, 0); }
+    100% { background-color: rgba(0, 113, 227, 0); }
 }
 
-@media (min-width: 768px) {
-  ul.carousel {
-    width: 85vw; /* Narrower on desktop */
-  }
+.form-control,
+.form-select {
+    border-radius: 10px;
+    border-color: var(--line-strong);
+    font-size: .9rem;
 }
 
-.carousel-container {
-  display: flex;
-  align-items: center;
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgba(0, 113, 227, .15);
 }
 
-.carousel-nav-btn {
-  border: 0;
-  font-size: 2rem;
-  background: none;
-  color: rgb(0 0 0 / 0.7);
-  cursor: pointer;
-  flex-shrink: 0;
+.alert {
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    font-size: .88rem;
 }
 
-.carousel-nav-btn:hover,
-.carousel-nav-btn:focus {
-  color: rgb(0 0 0 / 1);
+.modal-content {
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
 }
 
-.carousel-nav-btn:active {
-  translate: 1px 1px;
+.page-title a {
+    color: inherit;
+    text-decoration: none !important;
 }
 
-ul.carousel::scroll-marker-group {
-  position: absolute;
-  position-anchor: --my-carousel;
-  top: calc(anchor(bottom) - 70px);
-  justify-self: anchor-center;
-
-  display: flex;
-  justify-content: center;
-  gap: 20px;
+.page-title.is-abandoned {
+    color: var(--ink-3);
 }
 
-li::scroll-marker {
-  content: "";
-  width: 16px;
-  height: 16px;
-  background-color: transparent;
-  border: 2px solid black;
-  border-radius: 50%;
-}
-li::scroll-marker:target-current {
-  background-color: black;
-}
+/* ---------- 响应式 ---------- */
 
-li.carousel {
-  list-style-type: none;
-  background-color: #eee;
-  border: 1px solid #ddd;
-  padding: 20px;
+@media (max-width: 1080px) {
+    .game-body {
+        grid-template-columns: minmax(0, 1fr);
+    }
 
-  flex: 0 0 100%;
-  scroll-snap-align: center;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+    .bridge-table {
+        grid-template-columns: minmax(0, .8fr) minmax(16rem, 1.4fr) minmax(0, .8fr);
+        grid-template-rows: auto minmax(9rem, 1fr) auto;
+        padding: 1rem;
+    }
 }
 
-.bigfont {
-    font-family: monospace;
-    font-optical-sizing: auto;
-    font-weight: 100;
-    font-style: normal;
-    font-size: 3.5vw;
+@media (max-width: 860px) {
+    body {
+        padding-top: 48px;
+    }
+
+    .topbar {
+        height: 48px;
+    }
+
+    .topnav {
+        display: none;
+    }
+
+    .topbar-mobile-toggle {
+        display: block;
+    }
+
+    .topbar-actions .bot-switch,
+    .topbar-actions .d-none.d-md-block {
+        display: none !important;
+    }
+
+    .page {
+        padding: 2rem 1rem 3rem;
+    }
+
+    .page-title {
+        font-size: 1.55rem;
+    }
+
+    .hero {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.5rem;
+        padding: 1.5rem 0 2.5rem;
+    }
+
+    .hero-art {
+        order: -1;
+        max-width: 24rem;
+    }
+
+    .bridge-table {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+            "n"
+            "c"
+            "s";
+        grid-template-rows: auto minmax(9rem, auto) auto;
+        border-radius: 22px;
+        padding: .9rem .8rem;
+    }
+
+    .seat--west,
+    .seat--east {
+        display: none;
+    }
+
+    .my-hand .hand-fan,
+    .dummy-hand .hand-fan {
+        justify-content: flex-start;
+        overflow-x: auto;
+    }
+
+    .my-hand,
+    .dummy-hand {
+        overflow-x: auto;
+    }
+
+    .my-hand .pcard {
+        --cw: 3rem;
+        --ch: 4.3rem;
+        --overlap: -1.7rem;
+    }
+
+    .dummy-hand .pcard {
+        --cw: 2.4rem;
+        --ch: 3.4rem;
+        --overlap: -1.35rem;
+    }
+
+    .game {
+        padding: 1rem .8rem 1.5rem;
+    }
+
+    .player-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .auction-scroll {
+        max-height: 13rem;
+    }
+
+    .user-chip a {
+        max-width: 6rem;
+    }
 }
 
-.mediumfont {
-    font-size: 2.5vh;
+@media (max-width: 520px) {
+    .brand span:last-child {
+        display: none;
+    }
+
+    .my-hand .pcard {
+        --cw: 2.6rem;
+        --ch: 3.8rem;
+        --overlap: -1.45rem;
+    }
+
+    .three-by-three-trick-display {
+        grid-template-columns: repeat(3, minmax(2.6rem, 3.6rem));
+        grid-template-rows: repeat(3, minmax(3rem, 3.8rem));
+    }
+
+    .trick-card {
+        width: 2.3rem;
+        height: 3.2rem;
+        font-size: .9rem;
+    }
 }
 
-.spades, .hearts, .diamonds, .clubs {
+.bridge-table--review .pcard-corner {
+    position: static;
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    background: rgba(255, 255, 255, 0.8);
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    div { span, button {width: 2em; }}
+    justify-content: center;
+    gap: .1rem;
+    height: 100%;
+    padding-top: 0;
 }
 
-.spades div, .hearts div, .diamonds div, .clubs div {
-    padding: 0.15rem 0.3rem;
-    border-radius: 4px;
-    background: white;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-    transition: transform 0.15s ease;
+.bridge-table--review .pcard-rank {
+    font-size: .6rem;
 }
 
-.spades div:hover, .hearts div:hover, .diamonds div:hover, .clubs div:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+.bridge-table--review .pcard-suit {
+    font-size: .58rem;
+    margin-top: 0;
 }
 
-.hearts, .diamonds {
-    color: #dc3545; /* Bootstrap danger red - more vibrant */
-}
-.spades, .clubs {
-    color: #212529; /* True black */
-}
-
-/* Mobile optimization for four-hands view only: readable cards that fit 13 cards in a row */
-@media (max-width: 767px) {
-    #four-hands .bigfont {
-        font-size: 1rem; /* Slightly larger now that we have full width */
-    }
-
-    #four-hands .spades div, #four-hands .hearts div, #four-hands .diamonds div, #four-hands .clubs div,
-    #four-hands .spades span, #four-hands .hearts span, #four-hands .diamonds span, #four-hands .clubs span,
-    #four-hands .spades button, #four-hands .hearts button, #four-hands .diamonds button, #four-hands .clubs button {
-        width: 1.7em; /* Compact but readable */
-    }
-
-    #four-hands .spades, #four-hands .hearts, #four-hands .diamonds, #four-hands .clubs {
-        gap: 0.2rem;
-    }
-
-    #four-hands .hand {
-        gap: 0.3rem;
-        padding: 0.3rem;
-    }
-
-    /* Compact Mobile Card Layout - general improvements */
-    .spades, .hearts, .diamonds, .clubs {
-        flex-wrap: nowrap; /* Keep cards in single row */
-        gap: 0.1rem; /* Minimal gap between cards */
-        padding: 0; /* Remove container padding on mobile */
-        background: none; /* Remove background on mobile */
-        box-shadow: none; /* Remove shadow on mobile */
-    }
-
-    .spades div, .hearts div, .diamonds div, .clubs div {
-        padding: 0.1rem 0.15rem; /* Minimal padding on cards */
-        background: none; /* Remove card background on mobile */
-        box-shadow: none; /* Remove card shadow on mobile */
-    }
-
-    .spades div:hover, .hearts div:hover, .diamonds div:hover, .clubs div:hover {
-        transform: none; /* Disable hover effects on mobile */
-        box-shadow: none;
-    }
-
-    .bigfont {
-        font-size: clamp(1.25rem, 3vh, 2rem); /* Even smaller on mobile */
-    }
-
-    .hand {
-        gap: 0.25rem;
-        padding: 0.25rem;
-    }
-}
-
-.hand {
-    display: grid;
+.bridge-table--review .seat .hand {
+    max-width: 100%;
     overflow-x: auto;
-    grid-template-rows: auto auto auto auto; /* Let content determine height */
-    gap: 0.25rem; /* Spacing between suits */
-    padding: 0.25rem;
+}
+.table thead th a {
+    color: var(--ink-3);
+    text-decoration: none;
 }
 
-#toast-one-hand {
-    /* Reset Bootstrap toast-container positioning that interferes with hand layout */
-    position: static;
-    padding: 0;
-    margin: 0;
+.table thead th a:hover {
+    color: var(--ink);
+    text-decoration: none;
+}
+/* ---------- 登录 / 注册 ---------- */
+
+.auth {
+    max-width: 23rem;
+    margin: 3rem auto;
+    padding: 2rem 1.75rem 1.6rem;
+}
+
+.auth-title {
+    margin: 0 0 1.25rem;
+    font-size: 1.6rem;
+    font-weight: 600;
+    letter-spacing: -.02em;
+}
+
+.auth-label {
+    display: block;
+    margin: .8rem 0 .35rem;
+    color: var(--ink-2);
+    font-size: .82rem;
+}
+
+.auth input[type="text"],
+.auth input[type="password"],
+.auth input[type="email"] {
     width: 100%;
+    padding: .6rem .75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: .95rem;
+    font-family: inherit;
 }
 
-#toast-one-hand .toast-container {
-    /* Reset Bootstrap toast-container positioning */
-    position: static;
-    padding: 0;
-    margin: 0;
-    width: 100%;
+.auth input:focus {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgba(0, 113, 227, .15);
 }
 
-#toast-one-hand > div:not(.toast-container) {
-    /* Ensure the hand container takes full width */
-    width: 100%;
-    margin: 0;
-    padding: 0;
+.auth-divider {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin: 1.2rem 0;
+    color: var(--ink-3);
+    font-size: .78rem;
 }
 
-#south #toast-one-hand,
-#south #toast-one-hand .toast-container,
-#south .hand {
-    /* Explicitly fix South's alignment */
-    margin-left: 0;
-    margin-right: 0;
-    padding-left: 0;
-    width: 100%;
-}
-.btn {
-    --bs-btn-font-size: revert;
+.auth-divider::before,
+.auth-divider::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--line);
 }
 
-li h2 {
+.auth-foot {
+    margin: 1.25rem 0 0;
     text-align: center;
-    font-size: 1.5rem;
+    color: var(--ink-2);
+    font-size: .85rem;
+}
+.auth-error {
+    margin-top: .3rem;
+    color: #d70015;
+    font-size: .8rem;
+}
+/* 复盘：每门只写一次花色符号，后面跟点数 */
+.bridge-table--review .suit-group::before {
+    margin-right: .2rem;
+    font-size: .78rem;
+    line-height: 1;
+    opacity: .85;
+}
+
+.bridge-table--review .suit-group[data-suit="spades"]::before { content: "♠"; }
+.bridge-table--review .suit-group[data-suit="hearts"]::before { content: "♥"; color: #ff9d92; }
+.bridge-table--review .suit-group[data-suit="diamonds"]::before { content: "♦"; color: #ff9d92; }
+.bridge-table--review .suit-group[data-suit="clubs"]::before { content: "♣"; }
+
+.bridge-table--review .pcard-suit {
+    display: none;
+}
+
+.bridge-table--review .pcard-rank {
+    font-size: .78rem;
     font-weight: 600;
-    margin-bottom: 1rem;
-    color: #495057;
-}
-
-@media (max-width: 767px) {
-    li h2 {
-        font-size: 1.25rem;
-        margin-bottom: 0.5rem;
-    }
-}
-
-.three-by-three-trick-display {
-    display: grid;
-    height: 40vh;
-    grid-template-columns: 1fr 1fr 1fr;
-
-    div {
-        border: 1px dotted;
-        text-align: center;
-        display:flex;
-        flex-direction: column;
-        align-items: center;
-    }
-
-    div span {
-        font-family: monospace;
-        font-optical-sizing: auto;
-        font-weight: 100;
-        font-style: normal;
-
-        font-size: 6vh;
-        justify-self: center;
-    }
-    div.grid-column {
-        width: 100px;
-        height: 100px;
-    }
-}
-
-/* Style the suit containers when the hand is active */
-.active .spades,
-.active .hearts,
-.active .diamonds,
-.active .clubs {
-    background-color: #d4edda; /* Light green highlight */
-    border: 2px solid #28a745; /* Subtle green border */
-}
-
-.nav-link {
-    transition: all 0.2s ease-in-out;
-}
-
-.nav-link:hover {
-    background-color: rgba(0, 0, 0, 0.05);
-    border-radius: 4px;
-    transform: translateX(4px);
-}
-
-button:focus, a:focus, input:focus {
-    outline: 2px solid #0d6efd;
-    outline-offset: 2px;
-}
-
-.viewer-row {
-    background-color: #fff3cd !important; /* Bootstrap warning light yellow */
-    font-weight: 600;
-    border-left: 4px solid #ffc107; /* Bootstrap warning accent */
-}
-
-.viewer-row td {
-    background-color: #fff3cd !important; /* Ensure cells are also highlighted */
-    font-weight: 600;
-}
-
-/* Select-then-confirm: highlight the selected card/bid */
-.confirm-click.selected {
-    --bs-btn-bg: #ffc107 !important;
-    background-color: #ffc107 !important;
-    outline: 3px solid #ff6600;
-    outline-offset: 2px;
-    transform: translateY(-6px) scale(1.15);
-    box-shadow: 0 6px 16px rgba(255, 102, 0, 0.5);
-    z-index: 10;
-    animation: pulse-selected 0.8s ease-in-out infinite alternate;
-}
-
-@keyframes pulse-selected {
-    from { box-shadow: 0 6px 16px rgba(255, 102, 0, 0.5); }
-    to   { box-shadow: 0 6px 24px rgba(255, 102, 0, 0.8); }
+    padding: 0 .06rem;
 }

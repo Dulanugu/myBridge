@@ -8,13 +8,17 @@
 {% load player_extras %}
 {% load render_table from django_tables2 %}
 {% block title %}
-   牌局 {{ table.page.start_index }}–{{ table.page.end_index }}，共 {{ object_list | length }} 副
+    牌局 {{ table.page.start_index }}–{{ table.page.end_index }}，共 {{ object_list | length }} 副
 {% endblock title %}
 {% block content %}
-    {% block hand_list %}
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">牌局</h1>
+            <p class="page-sub">第 {{ table.page.start_index }}–{{ table.page.end_index }} 副，共 {{ object_list|length }} 副</p>
+        </div>
         {% if filter %}
             <div class="dropdown">
-                <button class="btn btn-secondary dropdown-toggle"
+                <button class="btn btn-sm btn-outline-secondary dropdown-toggle"
                         type="button"
                         id="dropdownMenuButton1"
                         data-bs-toggle="dropdown"
@@ -24,6 +28,10 @@
                 </ul>
             </div>
         {% endif %}
-        {% render_table table %}
-    {% endblock hand_list %}
+    </header>
+    <div class="panel">
+        {% block hand_list %}
+            <div class="table-responsive">{% render_table table %}</div>
+        {% endblock hand_list %}
+    </div>
 {% endblock content %}

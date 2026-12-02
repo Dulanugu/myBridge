@@ -1,36 +1,53 @@
 {% extends "base.html" %}
 {# Nothing on this page changes by itself, so it spends no SSE connection; the #}
-{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
-{# here, which is a fair trade for a page you're reading rather than playing at. #}
-{# See docs/README.sse.md. #}
+{# browser only gets six.  This page is for reading, not for playing at.       #}
+{# See docs/README.sse.md.                                                     #}
 {% block sse_connection %}
 {% endblock sse_connection %}
 {% load static %}
 {% block content %}
-    <!-- **** Begin Fork-Me-On-Gitlab-Ribbon-HTML. See MIT License at https://gitlab.com/seanwasere/fork-me-on-gitlab **** -->
-    <a href="{{ gitlab_homepage }}">
-        <span style="font-family: tahoma;
-                     font-size: 20px;
-                     position:fixed;
-                     top:150px;
-                     right:-45px;
-                     display:block;
-                     -webkit-transform: rotate(45deg);
-                     -moz-transform: rotate(45deg);
-                     background-color:red;
-                     color:white;
-                     padding: 4px 30px 4px 30px;
-                     z-index:99">在 GitLab 上看源码</span>
-    </a>
-    <!-- **** End Fork-Me-On-Gitlab-Ribbon-HTML **** -->
-    <p>欢迎来到桥牌俱乐部。</p>
-    <p>
-        第一次来、不会打桥牌？<a href="{% url 'app:guide' %}">看这里，五分钟上手 →</a>
-    </p>
-    <hr>
-    <img height="628"
-         width="875"
-         src="{% static 'app/A_Friend_in_Need_1903_C.M.Coolidge-875w.jpg' %}"
-         alt="A Friend In Need by C.M. Coolidge" />
-    <h5>本网站使用松饼。继续浏览即表示你同意松饼美味<em>又</em>健康。</h5>
+    <section class="hero">
+        <div>
+            <span class="pill">内部桥牌平台</span>
+            <h1 class="mt-2">四个人，一副牌，<br>安安静静打一局。</h1>
+            <p>
+                复式比赛、练习桌、中文界面。没有广告，没有花哨动画——
+                叫牌、出牌、算分，一屏看完。
+            </p>
+            <div class="hero-actions">
+                {% if user.is_authenticated and user.player %}
+                    {% if user.player.current_hand %}
+                        <a class="btn btn-primary"
+                           href="{% url 'app:hand-dispatch' user.player.current_hand.pk %}">回到牌桌</a>
+                    {% endif %}
+                    <form method="post" action="{% url 'app:practice' %}" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-success">开一桌练习</button>
+                    </form>
+                {% else %}
+                    <a class="btn btn-primary" href="{% url 'login' %}">登录</a>
+                    <a class="btn btn-outline-primary" href="{% url 'app:signup' %}">注册</a>
+                {% endif %}
+                <a class="btn btn-outline-secondary" href="{% url 'app:guide' %}">怎么玩</a>
+            </div>
+        </div>
+        <img class="hero-art"
+             src="{% static 'app/A_Friend_in_Need_1903_C.M.Coolidge-875w.jpg' %}"
+             alt="A Friend In Need by C.M. Coolidge" />
+    </section>
+
+    <section class="feature-grid">
+        <div class="feature">
+            <h3>练习桌</h3>
+            <p>你 + 三个电脑，打一副不计成绩的牌。电脑不叫牌，定约由你定，明手也由你打——从叫牌到算分完整走一遍。</p>
+        </div>
+        <div class="feature">
+            <h3>复式比赛</h3>
+            <p>同一副牌多桌重复打，按比赛分排名。报名、轮转、计分都由服务器推进，截止时间到了自动继续。</p>
+        </div>
+        <div class="feature">
+            <h3>实时更新</h3>
+            <p>轮到你时叫牌盘和手牌自动出现，别人出牌即时可见，不用手动刷新。</p>
+        </div>
+    </section>
 {% endblock content %}

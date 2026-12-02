@@ -105,8 +105,7 @@ def _partnerup_context(*, request: AuthedHttpRequest, subject_pk: PK) -> dict[st
 
 def _find_a_partner_link():
     return format_html(
-        """<a style="font-size: 5em;"
-              href="{}?has_partner=False&exclude_me=True">找个搭档。</a>""",
+        '<a class="btn btn-sm btn-primary" href="{}?has_partner=False&exclude_me=True">找个搭档</a>',
         reverse("app:players"),
     )
 
@@ -363,7 +362,13 @@ def player_create_synthetic_partner_view(request: AuthedHttpRequest) -> HttpResp
 
 
 def _row_style(record: Player) -> str:
-    def color():
+    """Faintly tint a row by how recently that player did something.
+
+    It used to be a dotted box plus white/lightgrey/darkgrey backgrounds, which
+    fought the rest of the page. A barely-there wash says the same thing without
+    drawing a box around every row.
+    """
+    def tint():
         when = datetime.datetime.min.replace(tzinfo=datetime.UTC)
 
         if record.last_action is not None:
@@ -372,16 +377,16 @@ def _row_style(record: Player) -> str:
         now = timezone.now()
 
         if now - when < datetime.timedelta(seconds=3600):
-            return "white"
+            return "rgba(0, 0, 0, 0)"
 
         if now - when < datetime.timedelta(seconds=3600 * 24):
-            return "lightgrey"
+            return "rgba(0, 0, 0, .022)"
 
-        return "darkgrey"
+        return "rgba(0, 0, 0, .045)"
 
     return format_html(
-        "border: 1px dotted; --bs-table-bg: {}",
-        color(),
+        "--bs-table-bg: {}",
+        tint(),
     )
 
 

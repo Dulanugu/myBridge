@@ -5,34 +5,43 @@
 {% endblock title %}
 {% block sse_channels_query %}chat={{ chat_channel_name }}{% endblock sse_channels_query %}
 {% block content %}
-    <ul id="player-deets">
-        {# "user.player" is whoever is logged in. "player" is the player whose details we're examining. #}
-        <li>
+    <header class="page-head">
+        <div class="player-identity">
+            <span class="player-avatar">{{ player.name|slice:":1" }}</span>
+            <div>
+                <h1 class="page-title">
+                    {{ player.name }}
+                    {% if user.player == player %}<span class="pill">你</span>{% endif %}
+                    {% if player.synthetic %}<span class="pill pill--muted">电脑</span>{% endif %}
+                </h1>
+                <p class="page-sub">
+                    {% if player.current_hand %}
+                        正在打 {{ player.current_hand|hand_link }}
+                    {% else %}
+                        在 <a href="{% url 'app:lobby' %}">大厅</a> 里，等一副牌
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary"
+           href="{% url 'app:hand-list' %}{% querystring played_by=player.pk %}">打过的牌局</a>
+    </header>
+
+    <div class="player-grid">
+        <section class="panel">
+            <div class="panel-title">搭档</div>
             {% block partnership-status-html %}
             {% endblock partnership-status-html %}
-        </li>
-        <li>
-            {% if player.current_hand %}
-                {{ player.current_hand|hand_link }}
+        </section>
+        <section class="panel">
+            <div class="panel-title">聊天</div>
+            {% if user.player.is_oauth_verified and player.is_oauth_verified %}
+                {% include "chat-partial.html#chat-html-partial" %}
             {% else %}
-                {% if user.player == player %}
-                    你
-                {% else %}
-                    对方
-                {% endif %}
-                在 <a href="{% url 'app:lobby' %}">大厅</a>里。
+                <div class="empty">聊天需要 Google 登录；你（或对方）没有用 Google 登录，所以不能发言。</div>
             {% endif %}
-        </li>
-        <li>
-            <a href="{% url 'app:hand-list' %}{% querystring played_by=player.pk %}">看看 {{ player.name }} 打过的牌局</a>
-        </li>
-    </ul>
-    <hr style="height: 10px; background-color: black; border: none;">
-    {% if user.player.is_oauth_verified and player.is_oauth_verified %}
-        {% include "chat-partial.html#chat-html-partial" %}
-    {% else %}
-        <div>聊天需要 Google 登录，你（或对方）没有用 Google 登录，所以不能发言。</div>
-    {% endif %}
+        </section>
+    </div>
 {% endblock content %}
 {% block scripts %}
     {% include "chat-scripts.js" %}

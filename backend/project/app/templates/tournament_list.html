@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 {# Nothing on this page changes by itself, so it spends no SSE connection; the #}
-{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
-{# here, which is a fair trade for a page you're reading rather than playing at. #}
-{# See docs/README.sse.md. #}
+{# browser only gets six.  See docs/README.sse.md.                            #}
 {% block sse_connection %}
 {% endblock sse_connection %}
 {% load base_extras %}
@@ -12,59 +10,70 @@
     比赛
 {% endblock title %}
 {% block content %}
-    {% ifexists button %}
-        <form action="{% url 'app:new-tournament' %}" method="post">
-            {% csrf_token %}
-            {{ button }}
-        </form>
-    {% endifexists %}
-    {% block tournament_list %}
-        <table class="table caption-top">
-            <caption>比赛
-                {% if description %}{{ description }}{% endif %}
-            </caption>
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>名称</th>
-                    <th>状态</th>
-                    <th>节奏</th>
-                    <th>报名截止</th>
-                    <th>打牌截止</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for tournament in tournament_list %}
-                    <tr {% if tournament.status_str == "OpenForSignup" %}class="throb-div"{% endif %}>
-                        <th>{{ tournament.display_number }}</th>
-                        <td>
-                            <a href="{% url 'app:tournament' pk=tournament.pk %}">{{ tournament }}</a>
-                        </td>
-                        <td>{{ tournament.status_display }}</td>
-                        <td>{{ tournament.tempo_seconds }}</td>
-                        <td style="{{ tournament.signup_deadline_style }}">
-                            {% if tournament.signup_deadline %}
-                                <time datetime="{{ tournament.signup_deadline.isoformat }}"
-                                      class="isoformat">{{ tournament.signup_deadline.isoformat }}</time>
-                                <span class="humanize-me">{{ tournament.signup_deadline|humanized_timestamp }}</span>
-                            {% else %}
-                                无
-                            {% endif %}
-                        </td>
-                        <td style="{{ tournament.play_completion_deadline_style }}">
-                            {% if tournament.play_completion_deadline %}
-                                <time datetime="{{ tournament.play_completion_deadline.isoformat }}"
-                                      class="isoformat">{{ tournament.play_completion_deadline.isoformat }}</time>
-                                <span class="humanize-me">{{ tournament.play_completion_deadline|humanized_timestamp }}</span>
-                            {% else %}
-                                无
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    {% endblock tournament_list %}
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">比赛</h1>
+            <p class="page-sub">{{ description|default:"报名、进行中、已完成的比赛都在这里" }}</p>
+        </div>
+        {% ifexists button %}
+            <form action="{% url 'app:new-tournament' %}" method="post" class="m-0">
+                {% csrf_token %}
+                {{ button }}
+            </form>
+        {% endifexists %}
+    </header>
+    <div class="panel">
+        {% block tournament_list %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>名称</th>
+                            <th>状态</th>
+                            <th>节奏</th>
+                            <th>报名截止</th>
+                            <th>打牌截止</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tournament in tournament_list %}
+                            <tr {% if tournament.status_str == "OpenForSignup" %}class="throb-div"{% endif %}>
+                                <th>{{ tournament.display_number }}</th>
+                                <td>
+                                    <a href="{% url 'app:tournament' pk=tournament.pk %}">{{ tournament }}</a>
+                                </td>
+                                <td>{{ tournament.status_display }}</td>
+                                <td>{{ tournament.tempo_seconds|floatformat:0 }} 秒</td>
+                                <td>
+                                    {% if tournament.signup_deadline %}
+                                        <time datetime="{{ tournament.signup_deadline.isoformat }}"
+                                              class="isoformat">{{ tournament.signup_deadline.isoformat }}</time>
+                                        <span class="humanize-me">{{ tournament.signup_deadline|humanized_timestamp }}</span>
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if tournament.play_completion_deadline %}
+                                        <time datetime="{{ tournament.play_completion_deadline.isoformat }}"
+                                              class="isoformat">{{ tournament.play_completion_deadline.isoformat }}</time>
+                                        <span class="humanize-me">{{ tournament.play_completion_deadline|humanized_timestamp }}</span>
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="6" class="empty">还没有比赛。</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endblock tournament_list %}
+    </div>
 {% endblock content %}
 {% block scripts %}
     <script src="{% static 'app/humanize-duration.js' %}"></script>
@@ -77,8 +86,6 @@ function updateDurations() {
          var then = new Date (innards);
          var durationMS = then - now ;
 
-         span.innerHTML = span.innerHTML.toLocaleString("zh-CN");
-
          var suffix = " 后";
          if (durationMS < 0) {
             durationMS *= -1;
@@ -90,7 +97,7 @@ function updateDurations() {
           + "）";
       };
 
-      isos = document.querySelectorAll("time.isoformat");
+      var isos = document.querySelectorAll("time.isoformat");
       isos.forEach (clobberSibling);
     }
 setInterval(updateDurations, 1000);

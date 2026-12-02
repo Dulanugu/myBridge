@@ -1,6 +1,7 @@
 {% load fastdev %}
+{# 当前这一墩，按方位摆成 3×3：北在上、西左、东右、南在下，正中是首攻方向。 #}
 <div class="three-by-three-trick-display">
     {% for row in three_by_three_trick_display.rows %}
-        {% for column in row %}<div>{{ column|safe }}</div>{% endfor %}
+        {% for column in row %}<div class="trick-cell">{{ column|safe }}</div>{% endfor %}
     {% endfor %}
 </div>
