@@ -29,10 +29,7 @@ from typing import Any
 import anthropic
 from anthropic.types import TextBlockParam, ToolParam
 
-from bridge.card import Card, Suit
-from bridge.contract import Bid, Call, Contract
-from bridge.seat import Seat
-from bridge.xscript import HandTranscript
+from app.rules import Bid, Call, Card, Contract, HandTranscript, Seat, Suit
 
 logger = logging.getLogger(__name__)
 

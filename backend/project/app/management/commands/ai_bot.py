@@ -37,10 +37,8 @@ import django.db.models
 import django.utils.timezone
 from app.models.hand import AuctionError, PlayError
 from app.reference_client import BridgeClient, BridgeClientError
+from app.rules import HandTranscript, Seat
 from django.core.management.base import BaseCommand
-
-from bridge.seat import Seat
-from bridge.xscript import HandTranscript
 
 logger = logging.getLogger(__name__)
 

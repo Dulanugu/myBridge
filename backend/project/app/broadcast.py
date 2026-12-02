@@ -32,8 +32,8 @@ from app.sse_events import (
     create_player_hand_event,
     create_table_event,
 )
-from bridge.auction import Auction
-from bridge.contract import Contract as libContract
+from app.rules import Auction
+from app.rules import Contract as libContract
 
 
 def broadcast_after_call(*, hand: app.models.hand.Hand, changed: list[str] | None = None) -> None:

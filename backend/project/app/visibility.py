@@ -67,7 +67,7 @@ import functools
 from typing import TYPE_CHECKING
 
 from app.models.common import PRACTICE_BOARD_GROUP, attribute_names
-from bridge.seat import Seat
+from app.rules import Seat
 
 if TYPE_CHECKING:
     from app.models import Board, Hand, Player

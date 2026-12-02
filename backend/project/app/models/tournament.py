@@ -19,7 +19,7 @@ import app.zh
 from app.models.signups import TournamentSignup
 from app.models.types import PK
 from app.models.utils import assert_type
-from bridge.xscript import BrokenDownScore
+from app.rules import BrokenDownScore
 
 if TYPE_CHECKING:
     from collections.abc import Generator

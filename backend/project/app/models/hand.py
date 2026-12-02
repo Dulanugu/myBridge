@@ -21,18 +21,16 @@ from django_extensions.db.models import TimeStampedModel  # type: ignore [import
 from django_prometheus.models import ExportModelOperationsMixin  # type: ignore [import-untyped]
 
 import app.zh
+from app.rules import Auction, AuctionException, CBS, HandTranscript, Seat
+from app.rules import Bid as libBid
+from app.rules import Call as libCall
+from app.rules import Card as libCard
+from app.rules import Hand as libHand
+from app.rules import PlayError as libPlayError
+from app.rules import Player as libPlayer
+from app.rules import Table as libTable
 from app.sse_channels import SSEChannels
 from app.sse_events import SSEEventTypes, create_player_hand_event
-from bridge.auction import Auction, AuctionException
-from bridge.card import Card as libCard
-from bridge.contract import Bid as libBid
-from bridge.contract import Call as libCall
-from bridge.seat import Seat
-from bridge.table import Hand as libHand
-from bridge.table import Player as libPlayer
-from bridge.table import Table as libTable
-from bridge.xscript import CBS, HandTranscript
-from bridge.xscript import PlayError as libPlayError
 
 from ..utils import movements
 from .common import PRACTICE_BOARD_GROUP, attribute_names

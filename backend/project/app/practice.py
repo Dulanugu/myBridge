@@ -21,8 +21,7 @@ from django.utils import timezone
 
 import app.ai_bot
 import app.models
-import bridge.contract
-from bridge.seat import Seat
+from app.rules import Pass, Seat
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +212,7 @@ def advance_bots(hand: app.models.Hand) -> int:
             # 并且亲手把两副牌（自己的 + 明手的）都打一遍。电脑跟着叫的话，
             # 练习者常常整局都是明手，什么都没得点。
             if _is_practice_hand(hand):
-                hand.add_call(call=bridge.contract.Pass)
+                hand.add_call(call=Pass)
                 logger.debug("practice bot %s passed", actor.name)
                 moved += 1
                 continue

@@ -9,10 +9,7 @@ from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
 import app.models
-import bridge.auction
-import bridge.card
-import bridge.contract
-import bridge.seat
+from app import rules
 from app.views import Forbid
 from app.views.misc import (
     AuthedHttpRequest,
@@ -66,7 +63,7 @@ def call_post_view(request: AuthedHttpRequest) -> HttpResponse:
         )
 
     serialized_call: str = request.POST["call"]
-    libCall = bridge.contract.Bid.deserialize(serialized_call)
+    libCall = rules.Bid.deserialize(serialized_call)
 
     explanation = request.POST.get("explanation", "")
     if explanation:
@@ -77,7 +74,7 @@ def call_post_view(request: AuthedHttpRequest) -> HttpResponse:
     except (
         app.models.hand.AuctionError,
         app.models.hand.HandError,
-        bridge.auction.AuctionException,
+        rules.AuctionException,
     ) as e:
         return _forbid(str(e))
 
@@ -102,13 +99,13 @@ def play_post_view(request: AuthedHttpRequest) -> HttpResponse:
         return _forbid(msg)
 
     try:
-        card = bridge.card.Card.deserialize(request.POST["card"])
+        card = rules.Card.deserialize(request.POST["card"])
     except Exception as e:
         return _forbid(str(e))
 
     try:
         hand.add_play_from_model_player(player=request.user.player, card=card)
-    except (app.models.hand.PlayError, bridge.xscript.PlayError) as e:
+    except (app.models.hand.PlayError, rules.PlayError) as e:
         return _forbid(str(e))
 
     _bots_follow(hand)
