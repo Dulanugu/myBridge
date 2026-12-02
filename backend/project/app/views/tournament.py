@@ -195,7 +195,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                         l_o_d, request=request, viewer=viewer
                     )
         else:
-            msg = f"{t} is an old tournament whose boards don't belong to groups; no scores for you"
+            msg = f"{t} 是旧赛制：它的牌副没有分组，所以没有成绩可显示。"
             logger.info("%s", msg)
             context["missing_matchpoint_explanation"] = msg
 
@@ -207,7 +207,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
             logger.debug("#%s's status is %s", t.display_number, t.status())
             if t.status() is app.models.tournament.OpenForSignup:
                 context["button"] = SafeString(
-                    """<button class="btn btn-primary" type="submit">Sign Me Up, Daddy-O</button>"""
+                    """<button class="btn btn-primary" type="submit">报名参赛</button>"""
                 )
         else:
             relevant_signups = app.models.TournamentSignup.objects.filter(tournament=t)
@@ -223,7 +223,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
             logger.debug(f"{non_synths_signed_up_besides_us.exists()=}")
             if not non_synths_signed_up_besides_us.exists():
                 context["speed_things_up_button"] = SafeString(
-                    """<button class="btn btn-primary" type="submit">Skip the Deadline</button>"""
+                    """<button class="btn btn-primary" type="submit">提前开赛</button>"""
                 )
 
     return TemplateResponse(request=request, template="tournament.html", context=context)
