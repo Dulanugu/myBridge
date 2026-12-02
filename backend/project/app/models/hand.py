@@ -466,6 +466,9 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
             msg = f"Hand {self} is abandoned: {self.abandoned_because}"
             raise AuctionError(msg)
 
+        if self.board.tournament.is_paused:
+            raise AuctionError("比赛已暂停，等裁判恢复后再叫牌。")
+
         self._check_for_expired_tournament()
         self._discard_cached_xscript_if_stale()
 
@@ -508,6 +511,9 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
         if self.is_abandoned:
             msg = f"Hand {self} is abandoned: {self.abandoned_because}"
             raise PlayError(msg)
+
+        if self.board.tournament.is_paused:
+            raise PlayError("比赛已暂停，等裁判恢复后再出牌。")
 
         self._check_for_expired_tournament()
         self._discard_cached_xscript_if_stale()

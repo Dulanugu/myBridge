@@ -13,6 +13,7 @@ from .board import Board
 from .common import SEAT_CHOICES
 from .hand import AuctionError, Call, Hand, HandError, Play
 from .message import Message
+from .official import DirectorAction, ScoreAdjustment, record_director_action
 from .player import (
     PartnerException,
     Player,
@@ -25,6 +26,7 @@ __all__ = [
     "Board",
     "AuctionError",
     "Call",
+    "DirectorAction",
     "Hand",
     "HandError",
     "Play",
@@ -33,6 +35,7 @@ __all__ = [
     "PartnerException",
     "Player",
     "PlayerException",
+    "ScoreAdjustment",
     "SeatException",
     "TableException",
     "TableHasNoHand",
@@ -40,6 +43,7 @@ __all__ = [
     "TournamentSignup",
     "TournamentWithdrawal",
     "SEAT_CHOICES",
+    "record_director_action",
 ]
 
 

@@ -78,6 +78,7 @@ def get_next_hand(logger: logging.Logger | None = None) -> app.models.Hand | Non
             is_complete=False,
             abandoned_because__isnull=True,
             board__tournament__completed_at__isnull=True,
+            board__tournament__paused_at__isnull=True,
             board__tournament__play_completion_deadline__gt=django.utils.timezone.now(),
         )
         .order_by("last_action_time")

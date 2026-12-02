@@ -96,6 +96,10 @@ def card_visibility_level(*, board: Board, viewer: Player | None) -> CardVisibil
     if board.tournament.is_complete:
         return CardVisibility.everything
 
+    if viewer is not None and viewer.is_director:
+        # 裁判要能看四家牌，否则没法判。看得见不等于打得动：出牌仍然只认座位。
+        return CardVisibility.everything
+
     if viewer is None:
         return CardVisibility.nothing
 
@@ -252,6 +256,14 @@ def hand_access(*, hand: Hand, viewer: Player | None) -> HandAccess:
     if not board.will_be_played_again():
         # Every table has finished this board, or the whole tournament is over, so
         # nobody can gain by looking. Even anonymous visitors get the review page.
+        return HandAccess(HandViewMode.read_only)
+
+    if viewer is not None and viewer.is_director:
+        # A director may open any hand while it is being played. If they happen to be
+        # seated at this very hand they keep the interactive page; otherwise it is the
+        # read-only four-hands view.
+        if viewer.pk in hand.player_pks() and not (hand.is_complete or hand.is_abandoned):
+            return HandAccess(HandViewMode.interactive)
         return HandAccess(HandViewMode.read_only)
 
     if viewer is None:

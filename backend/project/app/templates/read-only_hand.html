@@ -18,6 +18,10 @@
         </h2>
         <h2>{{ hand.auction.status|zh_status }}</h2>
         <h1>{{ score }}</h1>
+        <p>
+            <a class="btn btn-sm btn-outline-secondary"
+               href="{% url 'app:hand-pbn' pk=hand.pk %}">下载 PBN</a>
+        </p>
     </div>
     {% include "hand-status-banner.html" %}
     {% if hand.is_abandoned %}

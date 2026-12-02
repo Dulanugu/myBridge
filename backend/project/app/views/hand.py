@@ -475,8 +475,19 @@ def hand_dispatch_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     response.
     """
     hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    viewer = _player_of(request)
 
-    access = app.visibility.hand_access(hand=hand, viewer=_player_of(request))
+    if viewer is not None and viewer.is_director:
+        app.models.record_director_action(
+            actor=viewer,
+            kind=app.models.DirectorAction.KIND_VIEW_HAND,
+            tournament=hand.board.tournament,
+            hand=hand,
+            detail=f"查看第 {hand.board.display_number} 副（桌 {hand.table_display_number}）",
+            dedupe_seconds=300,
+        )
+
+    access = app.visibility.hand_access(hand=hand, viewer=viewer)
 
     if access.mode is app.visibility.HandViewMode.forbidden:
         return Custom403(request, access.explanation)

@@ -1,11 +1,15 @@
+import functools
 import logging
 from typing import Any, cast
 
+import django.contrib.messages as django_web_messages
 import django.db.models
 import django_tables2 as tables
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db.models import Case, Value, When
 from django.http import HttpResponse, HttpResponseRedirect
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -14,6 +18,7 @@ from django.utils.safestring import SafeString
 from django.views.decorators.http import require_http_methods
 
 import app.models
+import app.models.official
 import app.models.tournament
 import app.rendering
 from app.utils.movements import Movement, _group_letter
@@ -139,6 +144,8 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "comment": "",
         "signed_up_players": app.models.TournamentSignup.objects.filter(tournament=t),
         "speed_things_up_button": "",
+        "can_direct": viewer is not None and viewer.is_director,
+        "is_paused": t.is_paused,
     }
     if t.signup_deadline_has_passed():
         # Only display the movement if every board in the tournament was assigned a group -- otherwise it's an old
@@ -283,8 +290,8 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
         except app.models.tournament.TournamentSignupError as e:
             logger.debug("Not auto-enrolling %s in %s: %s", creator, tournament, e)
 
-    # Land on the tournament's own page, where the "Sign Me Up" / "Skip the
-    # Deadline" buttons are, rather than the list -- otherwise it's easy to miss
+    # Land on the tournament's own page, where the "报名参赛" / "提前开赛" buttons
+    # are, rather than the list -- otherwise it's easy to miss
     # during the signup window and the clock fills the tournament with bots.
     return HttpResponseRedirect(reverse("app:tournament", kwargs={"pk": tournament.pk}))
 
@@ -320,3 +327,172 @@ def tournament_void_signup_deadline_view(request: AuthedHttpRequest, pk: str) ->
                 reverse("app:hand-dispatch", kwargs={"pk": viewer.current_hand.pk})
             )
     return HttpResponseRedirect(reverse("app:tournament", kwargs={"pk": pk}))
+
+
+# ── 裁判台 ────────────────────────────────────────────────────────────────────
+
+
+def _director_of(request: AuthedHttpRequest) -> app.models.Player | None:
+    """The director behind this request, or None for anybody else."""
+    player = getattr(request.user, "player", None)
+    if player is None or not player.is_director:
+        return None
+    return player
+
+
+def director_required(view_function):
+    """Only a Player with `is_director` may proceed. Everyone else gets a 403."""
+
+    @functools.wraps(view_function)
+    @login_required
+    def wrapper(request: AuthedHttpRequest, *args, **kwargs) -> HttpResponse:
+        if _director_of(request) is None:
+            return Forbid("只有裁判能进这个页面。")
+        return view_function(request, *args, **kwargs)
+
+    return wrapper
+
+
+@director_required
+def director_dashboard_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
+    """Everything a director needs about one tournament, on one page."""
+    tournament: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    director = _director_of(request)
+
+    hands = list(
+        tournament.hands()
+        .select_related(*app.models.common.attribute_names)
+        .select_related("board")
+        .order_by("board__display_number", "table_display_number")
+    )
+    adjustments = {
+        a.hand_id: a
+        for a in app.models.ScoreAdjustment.objects.filter(
+            hand__board__tournament=tournament
+        ).select_related("hand")
+    }
+    for hand in hands:
+        adjustment = adjustments.get(hand.pk)
+        hand.adjustment = adjustment  # type: ignore[attr-defined]
+        hand.ns_prefill = adjustment.ns_percent if adjustment else 60  # type: ignore[attr-defined]
+        hand.ew_prefill = adjustment.ew_percent if adjustment else 40  # type: ignore[attr-defined]
+        hand.reason_prefill = adjustment.reason if adjustment else ""  # type: ignore[attr-defined]
+
+    context = {
+        "tournament": tournament,
+        "is_paused": tournament.is_paused,
+        "hands": hands,
+        "actions": tournament.director_actions.select_related("hand", "actor")[:100],
+        "director": director,
+    }
+    app.models.record_director_action(
+        actor=director,
+        kind=app.models.DirectorAction.KIND_VIEW_HAND,
+        tournament=tournament,
+        detail="打开裁判台",
+        dedupe_seconds=300,
+    )
+    return TemplateResponse(request, "director_dashboard.html", context=context)
+
+
+@require_http_methods(["POST"])
+@director_required
+def director_pause_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
+    tournament: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    director = _director_of(request)
+
+    if tournament.pause():
+        app.models.record_director_action(
+            actor=director,
+            kind=app.models.DirectorAction.KIND_PAUSE,
+            tournament=tournament,
+            detail="暂停比赛",
+        )
+        django_web_messages.success(request, "比赛已暂停。")
+    else:
+        django_web_messages.info(request, "比赛本来就暂停着，或者已经结束。")
+
+    return redirect("app:director-dashboard", pk=tournament.pk)
+
+
+@require_http_methods(["POST"])
+@director_required
+def director_resume_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
+    tournament: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    director = _director_of(request)
+
+    if tournament.resume():
+        app.models.record_director_action(
+            actor=director,
+            kind=app.models.DirectorAction.KIND_RESUME,
+            tournament=tournament,
+            detail="恢复比赛，截止时间顺延",
+        )
+        django_web_messages.success(request, "比赛已恢复，截止时间顺延了暂停的时长。")
+    else:
+        django_web_messages.info(request, "比赛本来就没暂停。")
+
+    return redirect("app:director-dashboard", pk=tournament.pk)
+
+
+def _parse_percentage(raw: str) -> float:
+    return float(str(raw).strip().rstrip("%"))
+
+
+@require_http_methods(["POST"])
+@director_required
+def director_adjust_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
+    """人工改分：给出这一副南北/东西各得多少百分比，或撤销改分。"""
+    hand: app.models.Hand = get_object_or_404(app.models.Hand, pk=pk)
+    tournament = hand.board.tournament
+    director = _director_of(request)
+
+    if request.POST.get("action") == "clear":
+        deleted, _ = app.models.ScoreAdjustment.objects.filter(hand=hand).delete()
+        if deleted:
+            app.models.record_director_action(
+                actor=director,
+                kind=app.models.DirectorAction.KIND_CLEAR_ADJUSTMENT,
+                tournament=tournament,
+                hand=hand,
+                detail="撤销人工改分，恢复桌面结果",
+            )
+            django_web_messages.success(request, "已撤销这一副的改分。")
+        else:
+            django_web_messages.info(request, "这一副本来就没有改分。")
+        return redirect("app:director-dashboard", pk=tournament.pk)
+
+    try:
+        ns_percent = _parse_percentage(request.POST.get("ns_percent", "60"))
+        ew_percent = _parse_percentage(request.POST.get("ew_percent", "40"))
+    except ValueError:
+        django_web_messages.error(request, "百分比得是数字，比如 60 和 40。")
+        return redirect("app:director-dashboard", pk=tournament.pk)
+
+    reason = (request.POST.get("reason") or "").strip() or "裁判改分"
+
+    adjustment = (
+        app.models.ScoreAdjustment.objects.filter(hand=hand).first()
+        or app.models.ScoreAdjustment(hand=hand)
+    )
+    adjustment.ns_percent = ns_percent
+    adjustment.ew_percent = ew_percent
+    adjustment.reason = reason[:200]
+    adjustment.actor = director
+
+    try:
+        adjustment.full_clean()
+    except ValidationError as e:
+        django_web_messages.error(request, f"改分没保存：{e.messages[0]}")
+        return redirect("app:director-dashboard", pk=tournament.pk)
+
+    adjustment.save()
+    app.models.record_director_action(
+        actor=director,
+        kind=app.models.DirectorAction.KIND_ADJUST,
+        tournament=tournament,
+        hand=hand,
+        detail=f"南北 {ns_percent:g}% / 东西 {ew_percent:g}%：{reason}",
+    )
+    django_web_messages.success(request, "改分已保存，成绩表会按新分数重算。")
+    return redirect("app:director-dashboard", pk=tournament.pk)

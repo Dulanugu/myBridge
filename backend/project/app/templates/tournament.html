@@ -19,6 +19,13 @@
         </form>
     {% endif %}
     <h1>比赛 #{{ tournament.display_number }}</h1>
+    {% if is_paused %}
+        <div class="alert alert-warning">比赛已由裁判暂停，恢复前谁都不能叫牌或出牌。</div>
+    {% endif %}
+    {% if can_direct %}
+        <a class="btn btn-sm btn-outline-warning"
+           href="{% url 'app:director-dashboard' pk=tournament.pk %}">裁判台</a>
+    {% endif %}
     {% ifexists movement_headers %}
         <table id="movement" class="table caption-top">
             <caption>轮转——每轮 {{ movement_boards_per_round }} 副；节奏——每副 {{ tournament.tempo_seconds }} 秒</caption>
@@ -57,6 +64,7 @@
         {% endifexists %}
         <span><a href="{% url 'app:board-list' %}?tournament__display_number={{ tournament.display_number }}">牌副</a>.</span>
         <span><a href="{% url 'app:hand-list' %}?board__tournament__display_number={{ tournament.display_number }}">牌局</a>.</span>
+        <span><a href="{% url 'app:tournament-pbn' pk=tournament.pk %}">PBN</a>.</span>
     {% elif tournament.status_str == "Running" %}
         <span style="font-size: 2em;">
             {% if tournament.play_completion_deadline %}

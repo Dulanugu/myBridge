@@ -173,6 +173,11 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
     allow_bot_to_play_for_me = models.BooleanField(default=False)
     synthetic = models.BooleanField(default=False)
 
+    is_director = models.BooleanField(
+        default=False,
+        db_comment="May pause tournaments, adjust scores, and look at all four hands",
+    )
+
     messages_for_me = GenericRelation(
         Message,
         related_query_name="player_recipient",
@@ -673,4 +678,5 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
 
 @admin.register(Player)
 class PlayerAdmin(admin.ModelAdmin):
-    list_display = ["name", "synthetic", "allow_bot_to_play_for_me"]
+    list_display = ["name", "synthetic", "allow_bot_to_play_for_me", "is_director"]
+    list_filter = ["is_director", "synthetic"]
