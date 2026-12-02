@@ -1,4 +1,4 @@
-# The exact Python patch release, shared by both stages below.  The virtualenv that the
+﻿# The exact Python patch release, shared by both stages below.  The virtualenv that the
 # builder creates records this version, and `uv run` deletes and recreates a virtualenv
 # whose Python differs from the interpreter it finds -- which fails in the runtime
 # stage, because that stage has no git to fetch our git dependencies.  With a floating
@@ -30,7 +30,7 @@ ENV LDFLAGS="-static-libgcc -static-libstdc++"
 
 RUN adduser --disabled-password bridge
 
-COPY --chown=bridge:bridge server/uv.lock server/pyproject.toml /bridge/
+COPY --chown=bridge:bridge uv.lock pyproject.toml /bridge/
 WORKDIR /bridge
 USER bridge
 
@@ -51,10 +51,10 @@ RUN adduser  --disabled-password bridge
 COPY --chown=bridge:bridge --from=builder /bin/uv /bin/uvx /bin/
 COPY --chown=bridge:bridge --from=builder /bridge/ /bridge/
 
-COPY --chown=bridge:bridge /server/project /bridge/project/
+COPY --chown=bridge:bridge project /bridge/project/
 
 # Note that someone -- typically docker-compose -- needs to have run "collectstatic" and "migrate" first
-COPY --chown=bridge:bridge /server/start-daphne.sh /bridge/project
+COPY --chown=bridge:bridge start-daphne.sh /bridge/project
 
 WORKDIR /bridge/project
 

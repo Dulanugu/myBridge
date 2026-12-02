@@ -1,0 +1,58 @@
+name: CI
+
+# 每次推送到 main、每次 PR，以及手动触发时运行。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # ── 1. 仓库卫生：别把密钥和大文件提交进来 ──────────────────────────
+  hygiene:
+    name: 仓库卫生检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 检查是否提交了密钥文件
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)\.env$|\.pem$|\.key$|(^|/)id_rsa$|\.p12$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::发现疑似密钥文件，请从仓库移除："
+            echo "$bad"
+            exit 1
+          fi
+          echo "✓ 没有密钥文件"
+
+      - name: 检查超大文件（> 5 MB）
+        run: |
+          big=$(git ls-files -z | xargs -0 -r stat -c '%s %n' | awk '$1 > 5242880 {print "  " $2 " (" int($1/1048576) " MB)"}' || true)
+          if [ -n "$big" ]; then
+            echo "::warning::仓库里有较大文件，建议用 Git LFS 或移出："
+            echo "$big"
+          else
+            echo "✓ 没有大于 5 MB 的文件"
+          fi
+
+  # ── 2. 后端：Python 语法检查（不装依赖，秒级） ──────────────────────
+  backend-syntax:
+    name: 后端语法检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: compileall（不导入，只编译）
+        run: python -m compileall -q backend/project backend/stubs
+
+  # ── 3. 后端镜像：手动触发，验证 Dockerfile 还能构建 ──────────────────
+  backend-image:
+    name: 构建后端镜像（手动触发）
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build
+        run: docker build -f backend/Dockerfile backend -t mybridge:ci
