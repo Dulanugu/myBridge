@@ -9,6 +9,7 @@ from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
 import app.models
+import app.zh
 from app import rules
 from app.views import Forbid
 from app.views.misc import (
@@ -50,16 +51,16 @@ def call_post_view(request: AuthedHttpRequest) -> HttpResponse:
     hand = request.user.player.current_hand
 
     if hand is None:
-        msg = f"{request.user.player.name} is not currently seated"
+        msg = f"{request.user.player.name} 现在不在牌桌上"
         return _forbid(msg)
 
     who_may_call = hand.player_who_may_call
     if who_may_call is None:
-        return _forbid("Nobody may call now")
+        return _forbid("现在不该任何人叫牌。")
 
     if request.user.player != who_may_call:
         return _forbid(
-            f"It's not {request.user.player.name}'s turn to call, but rather {who_may_call.name}'s"
+            f"还没轮到 {request.user.player.name} 叫牌，现在该 {who_may_call.name} 叫牌。"
         )
 
     serialized_call: str = request.POST["call"]
@@ -76,7 +77,7 @@ def call_post_view(request: AuthedHttpRequest) -> HttpResponse:
         app.models.hand.HandError,
         rules.AuctionException,
     ) as e:
-        return _forbid(str(e))
+        return _forbid(app.zh.call_error(str(e)))
 
     _bots_follow(hand)
     return HttpResponse()
@@ -95,18 +96,18 @@ def play_post_view(request: AuthedHttpRequest) -> HttpResponse:
     hand: app.models.Hand | None = request.user.player.current_hand
 
     if hand is None:
-        msg = f"{request.user.player.name} is not currently seated"
+        msg = f"{request.user.player.name} 现在不在牌桌上"
         return _forbid(msg)
 
     try:
         card = rules.Card.deserialize(request.POST["card"])
     except Exception as e:
-        return _forbid(str(e))
+        return _forbid(f"无法识别这张牌：{e}")
 
     try:
         hand.add_play_from_model_player(player=request.user.player, card=card)
     except (app.models.hand.PlayError, rules.PlayError) as e:
-        return _forbid(str(e))
+        return _forbid(app.zh.play_error(str(e)))
 
     _bots_follow(hand)
     return HttpResponse("<body>whatchoo lookin' at</body>")

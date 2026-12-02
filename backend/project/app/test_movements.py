@@ -97,8 +97,8 @@ def test_movement_class() -> None:
 
                 pprint.pprint(rows)
                 assert rows == [
-                    ["1", "NS 1/EW 1 plays board group A", "NS 1/EW 2 plays board group B"],
-                    ["2", "NS 2/EW 2 plays board group A", "NS 2/EW 1 plays board group B"],
+                    ["1", "NS 1/EW 1 打 A 组牌", "NS 1/EW 2 打 B 组牌"],
+                    ["2", "NS 2/EW 2 打 A 组牌", "NS 2/EW 1 打 B 组牌"],
                 ]
 
 

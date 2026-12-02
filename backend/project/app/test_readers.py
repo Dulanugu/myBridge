@@ -50,7 +50,7 @@ def test_hint_says_so_when_the_player_is_not_seated(nobody_seated: None) -> None
     assert player is not None
     assert player.current_hand is None
 
-    assert app.readers.get_hint_for_player(player) == f"{player} has no current hand"
+    assert app.readers.get_hint_for_player(player) == f"{player} 现在不在牌桌上"
 
 
 def test_hint_suggests_a_call_to_whoever_is_on_turn_to_call(usual_setup: Hand) -> None:
@@ -58,7 +58,7 @@ def test_hint_suggests_a_call_to_whoever_is_on_turn_to_call(usual_setup: Hand) -
     caller = hand.player_who_may_call
     assert caller is not None
 
-    assert app.readers.get_hint_for_player(caller).startswith("If I were you, I'd call")
+    assert app.readers.get_hint_for_player(caller).startswith("如果是我，我会叫")
 
 
 def test_hint_declines_for_someone_whose_turn_it_is_not(usual_setup: Hand) -> None:
@@ -69,7 +69,7 @@ def test_hint_declines_for_someone_whose_turn_it_is_not(usual_setup: Hand) -> No
 
     hint = app.readers.get_hint_for_player(bystander)
 
-    assert hint == f"It's not {bystander}'s turn to call or play"
+    assert hint == "现在既不该你叫牌，也不该你出牌。"
 
 
 def test_hint_suggests_a_card_once_the_auction_has_settled(usual_setup: Hand) -> None:
@@ -81,7 +81,7 @@ def test_hint_suggests_a_card_once_the_auction_has_settled(usual_setup: Hand) ->
     assert seat_on_lead is not None
     player_on_lead = hand.player_who_controls_seat(seat_on_lead, right_this_second=True)
 
-    assert "I'd play" in app.readers.get_hint_for_player(player_on_lead)
+    assert "我会出" in app.readers.get_hint_for_player(player_on_lead)
 
 
 def test_hint_during_play_tells_an_opponent_nothing(usual_setup: Hand) -> None:
@@ -97,7 +97,7 @@ def test_hint_during_play_tells_an_opponent_nothing(usual_setup: Hand) -> None:
 
     hint = app.readers.get_hint_for_player(bystander)
 
-    assert hint == f"It's not {bystander}'s turn to call or play"
+    assert hint == "现在既不该你叫牌，也不该你出牌。"
 
 
 def test_hint_for_dummys_turn_goes_to_declarer_and_not_to_dummy(usual_setup: Hand) -> None:
@@ -122,8 +122,8 @@ def test_hint_for_dummys_turn_goes_to_declarer_and_not_to_dummy(usual_setup: Han
     assert declarer is not None
     assert dummy is not None
 
-    assert "I'd play" in app.readers.get_hint_for_player(declarer)
-    assert app.readers.get_hint_for_player(dummy) == f"It's not {dummy}'s turn to call or play"
+    assert "我会出" in app.readers.get_hint_for_player(declarer)
+    assert app.readers.get_hint_for_player(dummy) == "现在既不该你叫牌，也不该你出牌。"
 
 
 # get_xscript_updates
@@ -223,7 +223,7 @@ def test_hand_summary_asks_an_anonymous_viewer_who_they_are(usual_setup: Hand) -
     assert not hand.tournament.is_complete
 
     assert app.readers.get_hand_summary(hand=hand, as_viewed_by=None) == (
-        "Remind me -- who are you, again?",
+        "请问你是哪位？",
         "-",
     )
 
@@ -233,7 +233,7 @@ def test_hand_summary_of_an_unfinished_auction(usual_setup: Hand) -> None:
     viewer = hand.North
 
     assert app.readers.get_hand_summary(hand=hand, as_viewed_by=viewer) == (
-        "Auction incomplete",
+        "叫牌未完成",
         "-",
     )
 
@@ -253,7 +253,7 @@ def test_hand_summary_scores_a_completed_hand_for_a_player_who_played_it(
     assert north_score == -east_score
     # Both sides read the same description; only the score takes a side.
     assert north_summary == east_summary
-    assert "still being played" not in north_summary
+    assert "仍在进行中" not in north_summary
 
 
 def test_hand_summary_refuses_a_viewer_who_has_not_played_the_board(db: None) -> None:
@@ -277,7 +277,7 @@ def test_hand_summary_refuses_a_viewer_who_has_not_played_the_board(db: None) ->
 
     summary, score = app.readers.get_hand_summary(hand=played, as_viewed_by=viewer)
 
-    assert "have not completely played board" in summary
+    assert "还没有打完" in summary
     assert score == "-"
 
 

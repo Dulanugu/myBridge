@@ -621,14 +621,12 @@ def hand_serialized_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
                 # already turns that case away, but this does not depend on it.
                 seat = app.visibility.seat_of_viewer_at_hand(hand=hand, viewer=player)
                 if seat is None:
-                    return Forbid("You didn't play this hand")
+                    return Forbid("你没打过这局，所以看不到。")
                 xscript = hand.get_xscript().as_viewed_by(seat)
             case app.visibility.CardVisibility.everything:
                 xscript = hand.get_xscript()
             case _:
-                return Forbid(
-                    "You are not allowed to see neither squat, zip, nada, nor bupkis",
-                )
+                return Forbid("你没有权限查看这局。")
 
     context = {
         "board": hand.board.display_number,
@@ -682,7 +680,7 @@ class HandTable(tables.Table):
             hand=record, as_viewed_by=getattr(self.request.user, "player", None)
         )
         return format_html(
-            """<a href="{}">Hand {}: {}</a>""",
+            """<a href="{}">第 {} 副：{}</a>""",
             reverse("app:hand-dispatch", kwargs=dict(pk=record.pk)),
             record.pk,
             summary_for_this_viewer,
@@ -738,7 +736,7 @@ def hand_xscript_updates_view(request, pk: PK, calls: int, plays: PK) -> HttpRes
     assert player is not None
 
     if player not in hand.players_by_direction_letter.values():
-        return Forbid("You're not at that table")
+        return Forbid("你不在这一桌。")
 
     whats_new = app.readers.get_xscript_updates(hand=hand, num_calls=calls, num_plays=plays)
     return HttpResponse(json.dumps(whats_new), headers={"Content-Type": "text/json"})
@@ -748,7 +746,7 @@ def hand_xscript_updates_view(request, pk: PK, calls: int, plays: PK) -> HttpRes
 @logged_in_as_player_required()
 def open_access_toggle_view(request: AuthedHttpRequest, hand_pk: PK) -> HttpResponse:
     if settings.DEPLOYMENT_ENVIRONMENT == "production":
-        return NotFound("Geez I dunno what you're talking about")
+        return NotFound("没找到你要的内容。")
 
     hand: app.models.Hand = get_object_or_404(app.models.Hand, pk=hand_pk)
 

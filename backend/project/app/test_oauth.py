@@ -289,7 +289,7 @@ class OAuthFlowEndToEndTestCase(TestCase):
         response = self.client.get("/accounts/login/")
         self.assertEqual(response.status_code, 200)
         # Check for the exact text from the template
-        self.assertContains(response, "Sign in with Google")
+        self.assertContains(response, "用 Google 登录")
         # Check for the URL path (the button links to google login)
         self.assertContains(response, "/accounts/google/login/")
 
@@ -298,7 +298,7 @@ class OAuthFlowEndToEndTestCase(TestCase):
         response = self.client.get("/signup/")
         self.assertEqual(response.status_code, 200)
         # Check for the exact text from the template
-        self.assertContains(response, "Sign up with Google")
+        self.assertContains(response, "用 Google 注册")
         # Check for the URL path (the button links to google login)
         self.assertContains(response, "/accounts/google/login/")
 

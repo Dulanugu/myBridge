@@ -47,7 +47,7 @@ def signup_view(request):
         form = SignupForm(request.POST)
         if not form.is_valid():
             # TODO -- isn't there some fancy way to tart up the form with the errors?
-            return start_over_with_message(f"Something's rotten in the state of {form.errors=}")
+            return start_over_with_message(f"注册信息有问题：{form.errors.as_text()}")
 
         # TODO: if it's a UNIQUE constraint failure, change the user's password
         try:

@@ -6,7 +6,7 @@
 {% block sse_connection %}
 {% endblock sse_connection %}
 {% block content %}
-    What were you expecting, JSON?
+    这里是给人看的调试视图；要 JSON 请带 <code>Accept: application/json</code>。
     {# I exist so that you can use the django debug toolbar to check SQL queries #}
     <table>
         <tr>
@@ -14,15 +14,15 @@
             <td>{{ board }}</td>
         </tr>
         <tr>
-            <th>table</th>
+            <th>牌桌</th>
             <td>{{ table }}</td>
         </tr>
         <tr>
-            <th>tournament</th>
+            <th>比赛</th>
             <td>{{ tournament }}</td>
         </tr>
         <tr>
-            <th>xscript</th>
+            <th>牌局记录</th>
             <td>{{ xscript }}</td>
         </tr>
     </table>

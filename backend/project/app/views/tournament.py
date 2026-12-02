@@ -79,12 +79,11 @@ def _adjusted_score_explanation(t: app.models.Tournament) -> str:
         return ""
 
     return format_html(
-        "{} {} in this tournament yielded no result, so nobody could be compared with"
-        ' anybody on them.  <a href="{}">Law 12</a> awards an artificial score instead:'
-        " 40% to a pair responsible for the board being lost, 60% to a pair who were not,"
-        " and 50% each when neither was.  Those awards are part of the totals above.",
+        "本场有 {} 副牌没有结果，没人能和这些牌上的成绩比较。按"
+        ' <a href="{}">规则第 12 条</a> 改为判给人工调整分：'
+        "责任方得 40%，无责任方得 60%，双方都无责任则各得 50%。"
+        "这些调整分已经计入上面的总分。",
         unplayable,
-        "board" if unplayable == 1 else "boards",
         LAW_12C2A_URL,
     )
 

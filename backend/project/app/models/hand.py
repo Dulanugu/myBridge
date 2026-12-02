@@ -471,7 +471,7 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
 
         whose_turn = self.player_who_may_call
         if whose_turn is None:
-            raise AuctionError("Nobody may call now")
+            raise AuctionError("现在不该任何人叫牌。")
 
         if player is not None and player != whose_turn:
             raise AuctionError(f"还没轮到 {player.name} 叫牌，现在该 {whose_turn.name}。")
@@ -513,7 +513,7 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
         self._discard_cached_xscript_if_stale()
 
         if self.next_seat_to_play is None:
-            msg = "Nobody may play now"
+            msg = "现在不该任何人出牌。"
             raise PlayError(msg)
 
         whose_turn = self.player_who_controls_seat(self.next_seat_to_play, right_this_second=True)
