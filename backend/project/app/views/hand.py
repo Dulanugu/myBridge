@@ -171,10 +171,17 @@ def _rank_label(card: bridge.card.Card) -> str:
 
 
 def _card_face(card: bridge.card.Card) -> str:
-    """A card's rank and suit as two spans, so the stylesheet can lay them out."""
+    """A card's face: rank and suit in the corner, and a big pip in the middle.
+
+    Cards overlap in a fan, so the corner is the part that has to stay readable.
+    """
+    symbol = SUIT_SYMBOL_BY_NAME.get(card.suit.name(), "")
     return (
+        f'<span class="pcard-corner">'
         f'<span class="pcard-rank">{_rank_label(card)}</span>'
-        f'<span class="pcard-suit">{SUIT_SYMBOL_BY_NAME.get(card.suit.name(), "")}</span>'
+        f'<span class="pcard-suit">{symbol}</span>'
+        f"</span>"
+        f'<span class="pcard-pip">{symbol}</span>'
     )
 
 

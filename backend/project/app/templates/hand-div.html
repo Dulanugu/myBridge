@@ -1,7 +1,8 @@
 {% load fastdev %}
 {# One seat's cards.  The view pushes a fresh copy of this over SSE, addressed by the #}
 {# element id, so the id must stay on the outermost element and the markup must not #}
-{# depend on anything outside it.                                             #}
+{# depend on anything outside it.  Layout (fan spacing, card size) is keyed off the  #}
+{# surrounding .my-hand / .dummy-hand, because the pushed copy carries no page class. #}
 <div id="{{ id }}"
      class="hand {{ class }}{% if id == active_seat %} is-active{% endif %}{% if hidden %} hand--hidden{% endif %}">
     {% if hidden %}
@@ -9,9 +10,11 @@
             {% for i in card_backs %}<span class="card-back"></span>{% endfor %}
         </div>
     {% else %}
-        <div class="suit-row" data-suit="spades">{% for c in cards.Spades %}{{ c }}{% endfor %}</div>
-        <div class="suit-row" data-suit="hearts">{% for c in cards.Hearts %}{{ c }}{% endfor %}</div>
-        <div class="suit-row" data-suit="diamonds">{% for c in cards.Diamonds %}{{ c }}{% endfor %}</div>
-        <div class="suit-row" data-suit="clubs">{% for c in cards.Clubs %}{{ c }}{% endfor %}</div>
+        <div class="hand-fan">
+            <div class="suit-group" data-suit="spades">{% for c in cards.Spades %}{{ c }}{% endfor %}</div>
+            <div class="suit-group" data-suit="hearts">{% for c in cards.Hearts %}{{ c }}{% endfor %}</div>
+            <div class="suit-group" data-suit="diamonds">{% for c in cards.Diamonds %}{{ c }}{% endfor %}</div>
+            <div class="suit-group" data-suit="clubs">{% for c in cards.Clubs %}{{ c }}{% endfor %}</div>
+        </div>
     {% endif %}
 </div>

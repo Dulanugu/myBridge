@@ -18,10 +18,10 @@
         {% if user.player and user.player.current_hand == hand %}
             <form method="post"
                   action="{% url 'app:hand-leave' hand.pk %}"
-                  class="m-0"
+                  class="game-leave m-0"
                   onsubmit="return confirm('{% if is_practice %}结束这一局练习吗？{% else %}退出这局会让搭档也离开牌桌，而且这一局按弃权算。确定吗？{% endif %}');">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-danger">
+                <button type="submit" class="btn btn-sm">
                     {% if is_practice %}结束练习{% else %}离开牌桌{% endif %}
                 </button>
             </form>
@@ -30,71 +30,80 @@
     {% include "hand-status-banner.html" %}
 
     <div class="game-body">
-        <div class="bridge-table">
-            <div class="seat seat--north">
-                <div class="seat-plate{% if active_seat == 'North' %} is-turn{% endif %}">
-                    <span class="badge-role">北</span>
-                    {{ card_display.North.player|player_link }}
-                    {% if dummy_player.seat.name == "North" %}<span class="badge-role">明手</span>{% endif %}
+        <div class="game-main">
+            <div class="bridge-table">
+                <div class="seat seat--north">
+                    <div class="seat-plate{% if active_seat == 'North' %} is-turn{% endif %}">
+                        <span class="dir">北</span>
+                        {{ card_display.North.player|player_link }}
+                        {% if dummy_player.seat.name == "North" %}<span class="role">明手</span>{% endif %}
+                    </div>
+                    {% if viewers_seat.name != "North" %}
+                        {% include "hand-div.html" with hidden=True card_backs=card_display.North.card_backs id="table-North" class="hand hand--seat" %}
+                    {% endif %}
                 </div>
-                {% include "hand-div.html" with hidden=True card_backs=card_display.North.card_backs id="table-North" class="hand hand--seat" %}
-            </div>
-            <div class="seat seat--west">
-                <div class="seat-plate{% if active_seat == 'West' %} is-turn{% endif %}">
-                    <span class="badge-role">西</span>
-                    {{ card_display.West.player|player_link }}
-                    {% if dummy_player.seat.name == "West" %}<span class="badge-role">明手</span>{% endif %}
+                <div class="seat seat--west">
+                    <div class="seat-plate{% if active_seat == 'West' %} is-turn{% endif %}">
+                        <span class="dir">西</span>
+                        {{ card_display.West.player|player_link }}
+                        {% if dummy_player.seat.name == "West" %}<span class="role">明手</span>{% endif %}
+                    </div>
+                    {% if viewers_seat.name != "West" %}
+                        {% include "hand-div.html" with hidden=True card_backs=card_display.West.card_backs id="table-West" class="hand hand--seat" %}
+                    {% endif %}
                 </div>
-                {% include "hand-div.html" with hidden=True card_backs=card_display.West.card_backs id="table-West" class="hand hand--seat" %}
-            </div>
-            <div class="table-center">
-                <div id="_3x3-container">{% include "3x3-trick-display.html" %}</div>
-            </div>
-            <div class="seat seat--east">
-                <div class="seat-plate{% if active_seat == 'East' %} is-turn{% endif %}">
-                    <span class="badge-role">东</span>
-                    {{ card_display.East.player|player_link }}
-                    {% if dummy_player.seat.name == "East" %}<span class="badge-role">明手</span>{% endif %}
+                <div class="table-center">
+                    <div id="_3x3-container">{% include "3x3-trick-display.html" %}</div>
                 </div>
-                {% include "hand-div.html" with hidden=True card_backs=card_display.East.card_backs id="table-East" class="hand hand--seat" %}
-            </div>
-            <div class="seat seat--south">
-                <div class="seat-plate{% if active_seat == 'South' %} is-turn{% endif %}">
-                    <span class="badge-role">南</span>
-                    {{ card_display.South.player|player_link }}
-                    {% if dummy_player.seat.name == "South" %}<span class="badge-role">明手</span>{% endif %}
+                <div class="seat seat--east">
+                    <div class="seat-plate{% if active_seat == 'East' %} is-turn{% endif %}">
+                        <span class="dir">东</span>
+                        {{ card_display.East.player|player_link }}
+                        {% if dummy_player.seat.name == "East" %}<span class="role">明手</span>{% endif %}
+                    </div>
+                    {% if viewers_seat.name != "East" %}
+                        {% include "hand-div.html" with hidden=True card_backs=card_display.East.card_backs id="table-East" class="hand hand--seat" %}
+                    {% endif %}
                 </div>
-                {% include "hand-div.html" with hidden=True card_backs=card_display.South.card_backs id="table-South" class="hand hand--seat" %}
+                <div class="seat seat--south">
+                    <div class="seat-plate{% if active_seat == 'South' %} is-turn{% endif %}">
+                        <span class="dir">南</span>
+                        {{ card_display.South.player|player_link }}
+                        {% if dummy_player.seat.name == "South" %}<span class="role">明手</span>{% endif %}
+                    </div>
+                    {% if viewers_seat.name != "South" %}
+                        {% include "hand-div.html" with hidden=True card_backs=card_display.South.card_backs id="table-South" class="hand hand--seat" %}
+                    {% endif %}
+                </div>
             </div>
+
+            <section class="my-area">
+                {% ifexists card_display.dummy_hand %}
+                    <div class="dummy-hand">
+                        <div class="my-hand-head">
+                            <span class="my-hand-title">明手</span>
+                            <span class="my-hand-seat">{{ dummy_player.name }} · 由你代打</span>
+                        </div>
+                        {% include "hand-div.html" with cards=card_display.dummy_hand.cards card_backs=card_display.dummy_hand.card_backs hidden=card_display.dummy_hand.hidden id=dummy_player.seat.name class="hand" %}
+                    </div>
+                {% endifexists %}
+                <div class="my-hand">
+                    <div class="my-hand-head">
+                        <span class="my-hand-title">你的手牌</span>
+                        <span class="my-hand-seat">{{ viewers_seat|zh_seat }}家</span>
+                    </div>
+                    {% ifexists card_display.current_player %}
+                        {% include "hand-div.html" with cards=card_display.current_player.cards id=viewers_seat.name hidden=False class="hand" %}
+                    {% endifexists %}
+                </div>
+            </section>
         </div>
 
         <aside class="game-side">
             {% include "auction.html" %}
             <div id="toast-and-bidding-box" class="bidding-zone">{% include "bidding-box.html" %}</div>
-
         </aside>
     </div>
-
-    <section class="my-area">
-        {% ifexists card_display.dummy_hand %}
-            <div class="dummy-hand">
-                <div class="my-hand-head">
-                    <span class="my-hand-title">明手</span>
-                    <span class="my-hand-seat">{{ dummy_player.name }} · 由你代打</span>
-                </div>
-                {% include "hand-div.html" with cards=card_display.dummy_hand.cards card_backs=card_display.dummy_hand.card_backs hidden=card_display.dummy_hand.hidden id=dummy_player.seat.name class="hand hand--dummy" %}
-            </div>
-        {% endifexists %}
-        <div class="my-hand-head">
-            <span class="my-hand-title">你的手牌</span>
-            <span class="my-hand-seat">{{ viewers_seat|zh_seat }}家</span>
-        </div>
-        <div class="my-hand">
-            {% ifexists card_display.current_player %}
-                {% include "hand-div.html" with cards=card_display.current_player.cards id=viewers_seat.name hidden=False class="hand hand--mine" %}
-            {% endifexists %}
-        </div>
-    </section>
 
     <div class="toast-container position-fixed bottom-0 end-0 p-3">
         <div id="errorToast"
