@@ -11,28 +11,20 @@
 | 网络 | **构建镜像时**要能访问 `gitlab.com`（拉 `bridge` 库）和 `github.com` |
 | 磁盘 | 约 5 GB（Python 镜像 + 编译好的 DDS + 数据卷） |
 
-## 一键启动
+## 启动
 
 ```powershell
 git clone git@github.com:Dulanugu/myBridge.git
 cd myBridge
-.\start.ps1
-```
 
-脚本会：检查 Docker → 没有 `backend\.env` 就自动生成（含随机 `SECRET_KEY`）→
-构建镜像 → 起容器 → 等 9000 端口 → 打印地址。
-
-打开 <http://localhost:9000>。
-
-### 手动启动（等价）
-
-```powershell
 copy backend\.env.example backend\.env     # 把 DJANGO_SECRET_KEY 改成随机 50 位
 cd backend
-docker compose up -d --build
+docker compose up -d --build               # 首次 5–10 分钟（要编译 DDS）
 ```
 
-> 首次构建 5–10 分钟（要编译 DDS）。改了模板/静态文件用 `docker compose restart django`；
+打开 <http://localhost:9000>。之后重复启动只需要 `docker compose up -d`（镜像已存在）。
+
+> 改了模板/静态文件：`docker compose restart django`；
 > **改了 Python 代码要重新 build**（源码没有挂载进容器）。
 
 ## 常用命令

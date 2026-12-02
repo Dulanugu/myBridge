@@ -32,15 +32,10 @@ NOTICE        来源与版权声明
 ```powershell
 git clone git@github.com:Dulanugu/myBridge.git
 cd myBridge
-.\start.ps1            # 自动建 .env、构建镜像、起容器、打开浏览器
-```
 
-也可以手动：
-
-```powershell
 copy backend\.env.example backend\.env    # 把 DJANGO_SECRET_KEY 改成随机 50 位
 cd backend
-docker compose up -d --build
+docker compose up -d --build              # 首次 5–10 分钟（要编译 DDS）
 ```
 
 打开 <http://localhost:9000>。更多（含 Windows 上的坑）见 [`docs/deployment.md`](docs/deployment.md)。
