@@ -1,10 +1,6 @@
 {% if interaction_hint %}
-    <div class="alert alert-{{ interaction_hint.tone }} py-2 mb-3"
-         role="status"
-         style="display:flex;
-                align-items:center;
-                gap:.75rem">
-        <span style="font-size:1.05em">{{ interaction_hint.text }}</span>
-        <a href="{% url 'app:guide' %}" class="ms-auto small text-decoration-none">怎么玩？</a>
+    <div class="status-banner status-banner--{{ interaction_hint.tone }}" role="status">
+        <span>{{ interaction_hint.text }}</span>
+        <a href="{% url 'app:guide' %}" class="status-link">怎么玩？</a>
     </div>
 {% endif %}

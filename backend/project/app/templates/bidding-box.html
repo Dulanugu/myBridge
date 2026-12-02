@@ -1,28 +1,11 @@
-{% load fastdev %}
-{% load player_extras %}
-<div id="fiddle-my-background-daddy-o">
-    <div style="font-family: monospace;
-        display: grid;
-        grid-template-rows:
-        [multiplier-start] 1fr
-        [one] 1fr
-        [two] 1fr
-        [three] 1fr
-        [four] 1fr
-        [five] 1fr
-        [six] 1fr
-        [seven] 1fr;
-        id="bidding-box">
-        {% if display_bidding_box %}{{ bidding_box_buttons }}{% endif %}
+{% load fastdev player_extras %}
+{# 叫牌盘：只在叫牌阶段、且轮到你时才显示（.is-disabled 由 CSS 收起）。 #}
+{% if display_bidding_box %}
+    <div class="bidding-box{% if disabled %} is-disabled{% endif %}">
+        <div class="bidding-box-head">
+            <strong>轮到你叫牌</strong>
+            <span>先点一次选中，再点一次确认</span>
+        </div>
+        <div class="bid-grid">{{ bidding_box_buttons }}</div>
     </div>
-</div>
-<style>
- #fiddle-my-background-daddy-o {
-     {% if disabled %}
-     background-color: white;
-     {% else %}
-     background-color: lightgreen;
-     {% endif %}
-     padding: 20px;
- }
-</style>
+{% endif %}

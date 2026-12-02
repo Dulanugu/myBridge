@@ -105,8 +105,7 @@ def _partnerup_context(*, request: AuthedHttpRequest, subject_pk: PK) -> dict[st
 
 def _find_a_partner_link():
     return format_html(
-        """<a style="font-size: 5em;"
-              href="{}?has_partner=False&exclude_me=True">找个搭档。</a>""",
+        '<a class="btn btn-sm btn-primary" href="{}?has_partner=False&exclude_me=True">找个搭档</a>',
         reverse("app:players"),
     )
 

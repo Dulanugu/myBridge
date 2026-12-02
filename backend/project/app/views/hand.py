@@ -77,18 +77,22 @@ def _seat_div_context(
     # The skeleton holds every seat's cards, so this is the check that keeps one
     # seat's cards out of another viewer's page. The callers that push this HTML over
     # SSE address it to a single player, but addressing is not a permission check.
-    if app.visibility.may_see_cards(hand=hand, seat=seat, viewer=viewer):
+    visible = app.visibility.may_see_cards(hand=hand, seat=seat, viewer=viewer)
+
+    if visible:
         card_html_by_direction = app.views.hand._get_card_html(
             all_four=our_all_four_suit_holding,
             hand=hand,
             viewer_may_control_this_seat=viewer_may_control_this_seat,
         )
     else:
-        card_html_by_direction = _hidden_card_html(our_all_four_suit_holding)
+        card_html_by_direction = {}
 
     return {
         "active_seat": hand.active_seat_name,
         "cards": card_html_by_direction,
+        "card_backs": range(_card_count(our_all_four_suit_holding)),
+        "hidden": not visible,
         "id": seat.name,
     }
 
@@ -115,9 +119,9 @@ def _players_west_first_context_for_hand(
     for direction, player in p_b_d_list:
         this_player_context: dict[str, Any] = {"player": player}
         if player == hand.player_who_may_call:
-            this_player_context["style"] = """ style="background-color: lightgreen;" """
+            this_player_context["class"] = "is-caller"
         else:
-            this_player_context["style"] = ""
+            this_player_context["class"] = ""
         context[direction] = this_player_context
 
     return context.items()
@@ -152,12 +156,49 @@ def _bidding_box_context_for_hand(*, hand: Hand, as_viewed_by: app.models.Player
     }
 
 
-def _hidden_card_html(all_four: AllFourSuitHoldings) -> dict[str, list[SafeString]]:
-    """What we show in place of cards the viewer may not see: "13 cards", per suit."""
-    return {
-        suit.name(): [SafeString(all_four.textual_summary)]
-        for suit, _holding in sorted(all_four.items(), reverse=True)
-    }
+SUIT_SYMBOL_BY_NAME = {
+    "Spades": "♠",
+    "Hearts": "♥",
+    "Diamonds": "♦",
+    "Clubs": "♣",
+}
+
+RANK_LABEL_BY_VALUE = {11: "J", 12: "Q", 13: "K", 14: "A"}
+
+
+def _rank_label(card: bridge.card.Card) -> str:
+    return RANK_LABEL_BY_VALUE.get(int(card.rank.value), str(card.rank.value))
+
+
+def _card_face(card: bridge.card.Card) -> str:
+    """A card's rank and suit as two spans, so the stylesheet can lay them out."""
+    return (
+        f'<span class="pcard-rank">{_rank_label(card)}</span>'
+        f'<span class="pcard-suit">{SUIT_SYMBOL_BY_NAME.get(card.suit.name(), "")}</span>'
+    )
+
+
+def _card_count(all_four: AllFourSuitHoldings) -> int:
+    """How many cards this seat still holds -- public knowledge, unlike the suits."""
+    return sum(len(holding.cards_of_one_suit) for _suit, holding in all_four.items())
+
+
+def _card_to_html(
+    card: bridge.card.Card, *, as_button: bool, dim: bool = False
+) -> SafeString:
+    """One playing card.  A button when the viewer may play it, a span when not."""
+    suit = card.suit.name().lower()
+    modifier = " pcard--dim" if dim else ""
+    if as_button:
+        return SafeString(
+            f'<button type="button" class="pcard confirm-click{modifier}" data-suit="{suit}" '
+            f'name="card" value="{card.serialize()}" '
+            f'hx-post="{reverse("app:play-post")}" hx-trigger="confirmed" hx-swap="none">'
+            f"{_card_face(card)}</button>"
+        )
+    return SafeString(
+        f'<span class="pcard is-static{modifier}" data-suit="{suit}">{_card_face(card)}</span>'
+    )
 
 
 def _get_card_html(
@@ -166,46 +207,17 @@ def _get_card_html(
     hand: app.models.Hand,
     viewer_may_control_this_seat: bool,
 ) -> dict[str, list[SafeString]]:
-    def _card_to_button(c: bridge.card.Card) -> str:
-        return f"""<button
-        type="button"
-        class="btn btn-primary confirm-click"
-        name="card" value="{c.serialize()}"
-        style="--bs-btn-color: {c.color}; --bs-btn-bg: #ccc"
-        hx-post="{reverse("app:play-post")}"
-        hx-trigger="confirmed"
-        hx-swap="none"
-        >{c}</button>"""
-
-    # Meant to look like an active button, but without any hover action.
-    def card_text(text: str, *, suit_color: str, opacity: str) -> str:
-        return f"""<span
-        class="btn btn-primary inactive-button"
-        style="--bs-btn-color: {suit_color}; --bs-btn-bg: #ccc; {opacity}"
-        >{text}</span>"""
-
     suits = {}
     for suit, holding in sorted(all_four.items(), reverse=True):
         active = holding.legal_now and viewer_may_control_this_seat
+        # If it's this seat's turn, anything it may not play right now is dimmed, so the
+        # legal cards stand out instead of everything looking equally clickable.
+        dim = all_four.this_hands_turn_to_play and not holding.legal_now
 
-        if holding.cards_of_one_suit:
-            opacity = (
-                "opacity: 25%;"
-                if all_four.this_hands_turn_to_play and not holding.legal_now
-                else ""
-            )
-
-            suits[suit.name()] = [
-                SafeString(
-                    _card_to_button(c)
-                    if active
-                    else card_text(str(c), suit_color=c.color, opacity=opacity)
-                )
-                for c in sorted(holding.cards_of_one_suit, reverse=True)
-            ]
-        else:
-            # BUGBUG -- this shows e.g. "12 cards" for each of the four suits; we really want to show that message just once
-            suits[suit.name()] = [SafeString("—")]  # em dash
+        suits[suit.name()] = [
+            _card_to_html(c, as_button=active, dim=dim)
+            for c in sorted(holding.cards_of_one_suit, reverse=True)
+        ]
 
     return suits
 
@@ -239,23 +251,30 @@ def _three_by_three_trick_display_context_for_hand(
         color = "black"
         if card is not None:
             color = card.color
-        css_classes = []
+        css_classes = ["trick-card"]
 
         if direction == winning_direction:
             css_classes.append("throb-div")
 
         if card is not None:
             css_classes.append(card.suit.name().lower())
+        else:
+            # Keep the placeholder text ("__") -- a test looks for it -- but let the
+            # stylesheet hide the slot so an unplayed seat reads as empty.
+            css_classes.append("is-empty")
 
-        class_attribute = f'class="{" ".join(css_classes)}"' if css_classes else ""
+        class_attribute = f'class="{" ".join(css_classes)}"'
 
         player = player_names_by_direction_letter[direction]
 
-        return f"""{player}<div {class_attribute}><span style="color: {color}">{card or "__"}</span></div>"""
+        return (
+            f'<span class="trick-name">{player}</span>'
+            f"<div {class_attribute}><span style=\"color: {color}\">{card or '__'}</span></div>"
+        )
 
     arrow = ""
     if lead_came_from is not None:
-        arrow = {"N": "⬆️", "E": "➡️", "S": "⬇️", "W": "⬅️"}[lead_came_from.value]
+        arrow = {"N": "↑", "E": "→", "S": "↓", "W": "←"}[lead_came_from.value]
 
     return {
         "three_by_three_trick_display": {
@@ -296,7 +315,7 @@ def _hand_context_for_player(
         viewer=viewer,
         viewer_may_control_this_seat=viewer_may_control_this_seat,
     )
-    return context | {"class": "hand bigfont"}
+    return context | {"class": ""}
 
 
 def _hand_HTML_for_seat(
@@ -343,9 +362,11 @@ def _four_hands_context_for_hand(
     for libSeat, suitholdings in skel.items():
         this_seats_player = hand.modPlayer_by_seat(libSeat)
 
-        if app.visibility.may_see_cards(
+        visible = app.visibility.may_see_cards(
             hand=hand, seat=libSeat, viewer=as_viewed_by, as_dealt=as_dealt
-        ):
+        )
+
+        if visible:
             card_html_by_suit = _get_card_html(
                 all_four=suitholdings,
                 hand=hand,
@@ -354,10 +375,12 @@ def _four_hands_context_for_hand(
                 ),
             )
         else:
-            card_html_by_suit = _hidden_card_html(suitholdings)
+            card_html_by_suit = {}
 
         cards_by_direction_display[libSeat.name] = {
             "cards": card_html_by_suit,
+            "card_backs": range(_card_count(suitholdings)),
+            "hidden": not visible,
             "player": this_seats_player,
         }
 
@@ -407,13 +430,13 @@ def bidding_box_buttons(
     legal_calls = auction.legal_calls()
 
     def buttonize(*, call: bridge.contract.Call, active=True):
-        class_ = "btn btn-primary"
+        class_ = "bid-btn"
         text = app.zh.call_text(call.str_for_bidding_box())
 
         if disabled_because_out_of_turn:
             text = text if active else f"<s>{text}</s>"
             active = False
-            class_ = "btn btn-danger"
+            class_ = "bid-btn bid-btn--disabled"
 
         # All one line for ease of unit testing
         confirm_class = " confirm-click" if active else ""
@@ -440,7 +463,7 @@ def bidding_box_buttons(
     ]
 
     for bids in bids_by_level:
-        row = '<div class="btn-group">'
+        row = '<div class="bid-row">'
 
         buttons = []
         for b in bids:
@@ -453,7 +476,7 @@ def bidding_box_buttons(
 
         rows.append(row)
 
-    top_button_group = """<div class="btn-group">"""
+    top_button_group = """<div class="bid-row bid-row--calls">"""
     for call in (
         bridge.contract.Pass,
         bridge.contract.Double,
@@ -675,17 +698,18 @@ class HandTable(tables.Table):
 
     # A column cannot reach a reader through an accessor, so this renders the status
     # itself, the way render_result does.
-    def render_status(self, record) -> str:
-        return app.readers.get_hand_status_string(record)
+    def render_status(self, record) -> SafeString:
+        glyph = app.readers.get_hand_status_string(record)
+        label = {"✔": "已完成", "✘": "已作废", "…": "进行中"}.get(glyph, glyph)
+        return format_html('<span class="status-pill">{}</span>', label)
 
     def render_result(self, record) -> SafeString:
         summary_for_this_viewer, _ = app.readers.get_hand_summary(
             hand=record, as_viewed_by=getattr(self.request.user, "player", None)
         )
         return format_html(
-            """<a href="{}">Hand {}: {}</a>""",
+            """<a href="{}">{}</a>""",
             reverse("app:hand-dispatch", kwargs=dict(pk=record.pk)),
-            record.pk,
             summary_for_this_viewer,
         )
 
