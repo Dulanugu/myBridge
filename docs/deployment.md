@@ -47,7 +47,7 @@ docker compose exec -T django uv run --no-dev python manage.py <命令>
 
 | 现象 | 原因 | 解法 |
 |---|---|---|
-| `uv sync` 报 `Failed to connect to gitlab.com port 443` | 容器 DNS 把 `gitlab.com` 解析成 `::1` | 构建时传 `HTTPS_PROXY=http://http.docker.internal:3128`（`start.ps1` 已处理） |
+| `uv sync` 报 `Failed to connect to gitlab.com port 443` | 容器 DNS 把 `gitlab.com` 解析成 `::1` | 构建时传 `--build-arg HTTPS_PROXY=http://http.docker.internal:3128` |
 | `failed to fetch anonymous token ... dial tcp [2a03:...]` | Docker Hub 偶发走 IPv6 超时 | 先 `docker pull python:3.15.0-trixie` 预热再 build |
 | `./start-daphne.sh: cannot execute: required file not found` | 文件被检出成 CRLF，shebang 变成 `/bin/bash\r` | 转成 LF 后重建镜像（本仓库已固定 LF） |
 | `ports are not available: 127.0.0.1:5432` | 本机已装 PostgreSQL 占用 5432 | `docker-compose.override.yaml` 里不发布该端口 |

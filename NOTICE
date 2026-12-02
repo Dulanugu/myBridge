@@ -31,7 +31,7 @@
 - 中文界面与术语体系（`backend/project/app/zh.py` 及全部模板汉化）
 - 练习桌（`backend/project/app/practice.py`）
 - 新手引导页、状态提示条
-- 部署脚本与文档（`start.ps1`、`docs/`）
+- 部署文档（`docs/`）
 
 ## 5. 修改说明
 

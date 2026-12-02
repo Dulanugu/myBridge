@@ -19,7 +19,6 @@ backend/      Django 服务（fork 自 offby1/bridge-server，AGPL-3.0）
   └── .env.example
 docs/         部署、规划、分工、参考
 .github/      CI（密钥检查、大文件、Python 语法）
-start.ps1     一键启动脚本
 LICENSE       AGPL-3.0 全文
 NOTICE        来源与版权声明
 ```
