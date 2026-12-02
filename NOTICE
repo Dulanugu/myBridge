@@ -9,12 +9,11 @@
 - 来源：https://gitlab.com/offby1/bridge-server
 - 用途：Django 复式桥牌服务器（模型、视图、SSE、赛事编排）
 
-## 2. bridge-game / "WoW Bridge"（前端）
+## 2. 参考项目（不在本仓库）
 
-- 作者：Chien-Wen Liu（2018）
-- 许可证：MIT（全文见 `LICENSES/MIT-wow-bridge.txt`）
-- 来源：https://github.com/skyying/bridge-game
-- 用途：React 牌桌界面。**注意：名称与 logo 不在此许可范围内**，对外发布需改名换标。
+- **bridge-game / "WoW Bridge"**：Chien-Wen Liu（2018），MIT，<https://github.com/skyying/bridge-game>
+- 本项目早期评估与界面设计参考过它，但其代码**未包含在本仓库中**。
+- 若要使用，请从其上游获取，并遵守 MIT 与商标限制（名称/logo 不在许可范围内）。
 
 ## 3. 运行时依赖
 

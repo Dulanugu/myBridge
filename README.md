@@ -5,21 +5,23 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![CI](https://github.com/Dulanugu/myBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Dulanugu/myBridge/actions/workflows/ci.yml)
 
-- 后端：Django 6 + PostgreSQL 17 + Redis + SSE
-- 前端：目前是 Django 服务端渲染；`frontend/` 里是参考用的 React 牌桌（尚未接入）
+- 后端与界面：Django 6 服务端渲染（模板 + htmx + SSE）
+- 数据库 / 缓存：PostgreSQL 17 / Redis 8
 - 部署：Docker Compose
 
 ## 目录
 
 ```
 backend/     Django 服务（fork 自 offby1/bridge-server，AGPL-3.0）
-frontend/    React 牌桌界面（fork 自 skyying/bridge-game，MIT，尚未接入）
 deploy/      部署说明与本地改动
-docs/        评估、路线图、分工、参考资料
+docs/        评估、规划、分工、参考资料
 LICENSES/    第三方许可证全文
 NOTICE       来源与版权声明
 UPSTREAM.md  上游分叉点与同步方法
 ```
+
+> 参考用的 React 牌桌（WoW Bridge，MIT）**不在本仓库**，见 [`docs/related-projects.md`](docs/related-projects.md)；
+> 需要时从 <https://github.com/skyying/bridge-game> clone。
 
 ## 快速开始
 

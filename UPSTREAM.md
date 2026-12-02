@@ -1,6 +1,6 @@
 # 上游来源与同步
 
-本仓库由两个上游项目派生，**不是**从零开始。
+本仓库派生自一个上游项目，**不是**从零开始。
 
 ## backend/
 
@@ -21,18 +21,18 @@ git log --oneline HEAD..upstream-backend/main     # 看看上游多了什么
 git cherry-pick <commit>                          # 挑需要的
 ```
 
-## frontend/
+## 已移出的参考项目
 
-| 项 | 值 |
-|---|---|
-| 上游 | https://github.com/skyying/bridge-game |
-| 分支 | `master`（本地 clone 停在 `feat/local-firebase-emulator`） |
-| 分叉点 | `ac375a1`（fix: make the game usable locally with Firebase emulators） |
-| 许可证 | MIT |
-| 现状 | **尚未接入后端**，仍是 Firebase 版；后续按 `docs/` 的方案改造 |
+`skyying/bridge-game`（"WoW Bridge"，MIT）曾是本仓库的 `frontend/`，**已移出**，原因是：
+
+- 它依赖 Firebase，无法直接接入本后端；
+- 构建链过旧（`node-sass@4` 需要 Node ≤ 14）；
+- P1 阶段不上 SPA，留在仓库里只会让人误以为它是项目的一部分。
+
+需要参考时从上游获取：<https://github.com/skyying/bridge-game>（分支 `master`）。
+本地副本在 `D:\myBridge-reference\wow-bridge`。
 
 ## 注意
 
-- 两个上游的默认分支不同：后端是 `main`，前端是 `master`。
-- 前端目前无法重新构建（`node-sass@4` 需要 Node ≤ 14），需要先迁到 Vite；详见 `docs/`。
-- `backend` 里的 `docker-compose.yaml`、`Dockerfile` 来自上游；本地部署的改动见 `deploy/README-local.md`。
+- `backend` 里的 `docker-compose.yaml`、`Dockerfile` 来自上游，但**构建上下文已调整**（从 `../server/` 改为 `backend/` 自身），同步上游时要留意冲突。
+- 本地部署的改动见 `deploy/README-local.md`。
