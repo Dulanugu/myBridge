@@ -28,7 +28,7 @@
     </header>
     <div class="panel">
         {% block board_list %}
-            {% render_table table %}
+            <div class="table-responsive">{% render_table table %}</div>
         {% endblock board_list %}
     </div>
 {% endblock content %}

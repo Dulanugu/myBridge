@@ -37,9 +37,9 @@
     --shadow-2: 0 8px 30px rgba(0, 0, 0, .08);
 
     /* 一张牌的尺寸；扇形手牌靠 --overlap 叠放 */
-    --cw: 5rem;
-    --ch: 6.6rem;
-    --overlap: -2.95rem;
+    --cw: 5.6rem;
+    --ch: 7.5rem;
+    --overlap: -3.3rem;
 }
 
 * {
@@ -51,9 +51,18 @@ html {
 }
 
 body {
+    position: relative;
     margin: 0;
     padding-top: 52px;
-    background: var(--bg);
+    background:
+        radial-gradient(1150px 620px at 6% -14%, rgba(255, 250, 240, .95) 0%, rgba(255, 250, 240, 0) 58%),
+        radial-gradient(1000px 620px at 96% -12%, rgba(0, 113, 227, .10) 0%, rgba(0, 113, 227, 0) 58%),
+        radial-gradient(1100px 720px at 50% 122%, rgba(31, 122, 87, .12) 0%, rgba(31, 122, 87, 0) 62%),
+        linear-gradient(180deg, #f2f1ef 0%, #eaeae8 52%, #e3e6e4 100%);
+    background-attachment: fixed;
+}
+
+
     color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue",
         "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -84,7 +93,7 @@ h1, h2, h3, h4 {
     inset: 0 0 auto 0;
     z-index: 1030;
     height: 52px;
-    background: rgba(251, 251, 253, .82);
+    background: rgba(250, 250, 248, .82);
     backdrop-filter: saturate(180%) blur(20px);
     border-bottom: 1px solid rgba(0, 0, 0, .08);
 }
@@ -236,7 +245,9 @@ h1, h2, h3, h4 {
     justify-content: space-between;
     gap: 1.5rem;
     flex-wrap: wrap;
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid rgba(0, 0, 0, .07);
 }
 
 .page-title {
@@ -254,11 +265,16 @@ h1, h2, h3, h4 {
 }
 
 .panel {
-    background: var(--surface);
-    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, .74);
+    backdrop-filter: saturate(180%) blur(24px);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+    border: 1px solid rgba(255, 255, 255, .65);
     border-radius: var(--radius);
     padding: 1.5rem 1.6rem;
     margin-bottom: 1rem;
+    box-shadow:
+        0 1px 2px rgba(0, 0, 0, .04),
+        0 24px 48px rgba(17, 17, 26, .07);
 }
 
 .panel-title {
@@ -367,14 +383,30 @@ h1, h2, h3, h4 {
 
 .table {
     --bs-table-border-color: var(--line);
+    --bs-table-bg: transparent;
     margin: 0;
     font-size: .9rem;
+    border: 0;
+}
+
+.table > tbody > tr > * {
+    background-color: transparent;
+}
+
+.table thead.table-light {
+    border-color: transparent;
 }
 
 .table > :not(caption) > * > * {
-    padding: .7rem .6rem;
+    border-left: 0 !important;
+    border-right: 0 !important;
+}
+
+.table > :not(caption) > * > * {
+    padding: .72rem .6rem;
     vertical-align: middle;
     border-bottom: 1px solid var(--line);
+    white-space: nowrap;
 }
 
 .table thead th {
@@ -550,9 +582,9 @@ button.pcard--dim:hover {
 }
 
 .card-back {
-    width: 1.75rem;
-    height: 2.5rem;
-    margin-left: -.72rem;
+    width: 2.05rem;
+    height: 2.95rem;
+    margin-left: -.82rem;
     border-radius: 5px;
     background:
         linear-gradient(150deg, #4a7d65 0%, #2c5341 100%);
@@ -565,15 +597,15 @@ button.pcard--dim:hover {
 .bridge-table {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, .85fr) minmax(20rem, 1.5fr) minmax(0, .85fr);
+    grid-template-columns: minmax(0, .9fr) minmax(26rem, 1.7fr) minmax(0, .9fr);
     grid-template-rows: auto minmax(9rem, 1fr) auto;
     grid-template-areas:
         "nw n ne"
         "w c e"
         "sw s se";
     gap: .5rem;
-    padding: 1.4rem 1.2rem;
-    border-radius: 28px;
+    padding: 1.6rem 1.5rem;
+    border-radius: 32px;
     background:
         radial-gradient(120% 120% at 50% -10%, #27503f 0%, var(--table-1) 45%, var(--table-2) 100%);
     box-shadow:
@@ -612,7 +644,7 @@ button.pcard--dim:hover {
     background: rgba(0, 0, 0, .28);
     border: 1px solid rgba(255, 255, 255, .14);
     color: #eaf4ed;
-    font-size: .78rem;
+    font-size: .82rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -654,8 +686,8 @@ button.pcard--dim:hover {
 /* 中央：当前这一墩 */
 .three-by-three-trick-display {
     display: grid;
-    grid-template-columns: repeat(3, minmax(3.4rem, 4.6rem));
-    grid-template-rows: repeat(3, minmax(4rem, 5rem));
+    grid-template-columns: repeat(3, minmax(4.4rem, 6.2rem));
+    grid-template-rows: repeat(3, minmax(5.2rem, 6.6rem));
     place-items: center;
 }
 
@@ -673,13 +705,13 @@ button.pcard--dim:hover {
 .trick-card {
     display: grid;
     place-items: center;
-    width: 2.9rem;
-    height: 4rem;
+    width: 3.9rem;
+    height: 5.4rem;
     border-radius: 7px;
     background: #fff;
     color: var(--ink);
     font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
-    font-size: 1.05rem;
+    font-size: 1.35rem;
     font-weight: 600;
     box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
 }
@@ -707,9 +739,9 @@ button.pcard--dim:hover {
 /* ---------- 对局页 ---------- */
 
 .game {
-    max-width: 1120px;
+    max-width: 1380px;
     margin: 0 auto;
-    padding: 1.5rem 1.25rem 2rem;
+    padding: .75rem 1.75rem 1.25rem;
 }
 
 .game-head {
@@ -717,7 +749,7 @@ button.pcard--dim:hover {
     align-items: center;
     gap: .75rem;
     flex-wrap: wrap;
-    margin-bottom: .9rem;
+    margin-bottom: .5rem;
 }
 
 .game-meta {
@@ -768,8 +800,8 @@ button.pcard--dim:hover {
 
 .game-body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 17.5rem;
-    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1fr) 16.5rem;
+    gap: 1.5rem;
     align-items: start;
 }
 
@@ -822,9 +854,9 @@ button.pcard--dim:hover {
 }
 
 .dummy-hand .pcard {
-    --cw: 3.5rem;
-    --ch: 4.8rem;
-    --overlap: -2rem;
+    --cw: 3.8rem;
+    --ch: 5.1rem;
+    --overlap: -2.2rem;
 }
 
 .dummy-hand .pcard-rank {
@@ -840,13 +872,13 @@ button.pcard--dim:hover {
 }
 
 .dummy-hand .hand-fan {
-    padding: .6rem 0 .4rem;
+    padding: .45rem 0 .3rem;
     justify-content: center;
 }
 
 /* 自己的手牌：页面里最大的一张脸 */
 .my-hand .hand-fan {
-    padding: .8rem 0 .5rem;
+    padding: .7rem 0 .35rem;
 }
 
 /* ---------- 叫牌盘 ---------- */
@@ -1005,7 +1037,7 @@ button.pcard--dim:hover {
     display: flex;
     align-items: center;
     gap: .6rem;
-    margin: 0 0 1rem;
+    margin: 0 0 .8rem;
     padding: .6rem .9rem;
     border-radius: var(--radius-sm);
     background: rgba(0, 113, 227, .07);
@@ -1313,7 +1345,7 @@ button.pcard--dim:hover {
 
     .bridge-table {
         grid-template-columns: minmax(0, .8fr) minmax(16rem, 1.4fr) minmax(0, .8fr);
-        grid-template-rows: auto minmax(10rem, 1fr) auto;
+        grid-template-rows: auto minmax(9rem, 1fr) auto;
         padding: 1rem;
     }
 }

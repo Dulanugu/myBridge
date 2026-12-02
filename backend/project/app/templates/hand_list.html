@@ -31,7 +31,7 @@
     </header>
     <div class="panel">
         {% block hand_list %}
-            {% render_table table %}
+            <div class="table-responsive">{% render_table table %}</div>
         {% endblock hand_list %}
     </div>
 {% endblock content %}

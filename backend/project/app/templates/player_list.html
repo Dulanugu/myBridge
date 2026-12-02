@@ -41,7 +41,7 @@
     </header>
     <div class="panel">
         {% block player_list %}
-            {% render_table table %}
+            <div class="table-responsive">{% render_table table %}</div>
         {% endblock player_list %}
     </div>
 {% endblock content %}
