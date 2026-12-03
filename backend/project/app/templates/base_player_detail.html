@@ -23,8 +23,12 @@
                 </p>
             </div>
         </div>
-        <a class="btn btn-sm btn-outline-secondary"
-           href="{% url 'app:hand-list' %}{% querystring played_by=player.pk %}">打过的牌局</a>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-secondary"
+               href="{% url 'app:player-stats' pk=player.pk %}">统计</a>
+            <a class="btn btn-sm btn-outline-secondary"
+               href="{% url 'app:hand-list' %}{% querystring played_by=player.pk %}">打过的牌局</a>
+        </div>
     </header>
 
     <div class="player-grid">

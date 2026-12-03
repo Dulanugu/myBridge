@@ -101,6 +101,7 @@ urlpatterns = [
     path("play/", table.details.play_post_view, name="play-post"),
     path("table/", table.details.sekrit_test_forms_view, name="sekrit-test-forms"),
     path("player/", player.player_detail_view, name="player"),
+    path("player/<int:pk>/stats/", player.player_stats_view, name="player-stats"),
     path(
         "player/create-synthetic-partner",
         player.player_create_synthetic_partner_view,
