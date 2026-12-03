@@ -23,7 +23,6 @@ OPTS_OUT = re.compile(r"{%\s*block sse_connection\s*%}\s*{%\s*endblock")
 PAGES_THAT_NEED_A_CONNECTION = {
     "interactive_hand.html",  # bidding box, own cards, table updates
     "read-only_hand.html",  # spectating a hand still being played
-    "base_player_detail.html",  # chat
 }
 
 

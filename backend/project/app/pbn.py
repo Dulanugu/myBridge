@@ -100,7 +100,7 @@ def _result_text(hand: Hand) -> tuple[str, str, str]:
     if declarer is None:
         return "", "", ""
 
-    score = xscript.final_score()
+    score = hand.final_score()
     if score is None:
         # 还没打完：定约已经叫出来了，但结果未知。PBN 允许 Result 为空。
         return contract.bid.serialize(), "", declarer.seat.value

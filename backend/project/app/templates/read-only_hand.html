@@ -30,6 +30,30 @@
         </div>
     </header>
     {% include "hand-status-banner.html" %}
+
+    {% if result_headline %}
+        <section class="panel hand-result">
+            <div class="panel-title">这一副的结果</div>
+            <p class="hand-result__headline">{{ result_headline }}</p>
+            {% if result_points %}<p class="hand-result__points">{{ result_points }}</p>{% endif %}
+            {% if board_rank %}
+                <p class="page-sub mb-0">
+                    这副牌共有 {{ board_ranked_hands }} 桌打出结果，南北方向排第 {{ board_rank }}。
+                </p>
+            {% endif %}
+            <div class="d-flex gap-2 flex-wrap mt-3">
+                {% if is_practice %}
+                    <form method="post" action="{% url 'app:practice' %}" class="m-0">
+                        {% csrf_token %}
+                        <button class="btn btn-primary" type="submit">再来一副</button>
+                    </form>
+                {% endif %}
+                <a class="btn btn-outline-secondary" href="{% url 'app:lobby' %}">回大厅</a>
+                <a class="btn btn-outline-secondary" href="{% url 'app:hand-list' %}">看所有牌局</a>
+            </div>
+        </section>
+    {% endif %}
+
     {% if hand.is_abandoned %}
         <p class="page-sub">作废原因：{{ hand.abandoned_because }}</p>
     {% endif %}
@@ -83,6 +107,40 @@
             </table>
         </div>
     </section>
+
+    {% if dd_table %}
+        <section class="panel review-tricks">
+            <div class="panel-title">双明手复盘</div>
+            <p class="page-sub">
+                理论上（四家都打得最好）南北方最多 {{ dd_table.best_for_ns }} 墩，东西方最多 {{ dd_table.best_for_ew }} 墩。
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col">将牌</th>
+                            <th scope="col">北</th>
+                            <th scope="col">东</th>
+                            <th scope="col">南</th>
+                            <th scope="col">西</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dd_table.rows %}
+                            <tr>
+                                <th>{{ row.denomination }}</th>
+                                <td>{{ row.north }}</td>
+                                <td>{{ row.east }}</td>
+                                <td>{{ row.south }}</td>
+                                <td>{{ row.west }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="page-sub mb-0">数字是“最多能拿几墩”；和实际结果对比，就能看出哪一副打亏了。</p>
+        </section>
+    {% endif %}
 {% endblock content %}
 {% block scripts %}
     {# Rides the page's single connection, opened in base.html -- which a finished hand #}

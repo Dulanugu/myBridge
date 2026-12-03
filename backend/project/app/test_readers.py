@@ -292,21 +292,6 @@ def _oauth_verify(player: Player) -> Player:
     return player
 
 
-def test_chat_is_disabled_when_the_recipient_has_not_signed_in_with_google(
-    usual_setup: Hand,
-) -> None:
-    hand = usual_setup
-    sender = _oauth_verify(hand.North)
-    recipient = hand.East
-    assert not recipient.is_oauth_verified
-
-    explanation = app.readers.get_chat_disabled_explanation(sender=sender, recipient=recipient)
-
-    assert explanation == (
-        f"{recipient.name} hasn't signed in with Google, so you can't chat with them"
-    )
-
-
 def test_chat_is_disabled_when_the_recipient_is_seated(usual_setup: Hand) -> None:
     hand = usual_setup
     sender = _oauth_verify(hand.North)

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{# 统计页是读的，不需要 SSE。 #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% block title %}
+    {{ player.name }} 的统计
+{% endblock title %}
+{% block content %}
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">{{ player.name }} 的统计</h1>
+            <p class="page-sub">只统计打完的比赛。</p>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary"
+           href="{% url 'app:player' pk=player.pk %}">回个人页</a>
+    </header>
+
+    <section class="feature-grid">
+        <div class="feature">
+            <h3>打过</h3>
+            <p>{{ stats.hands_played }} 副</p>
+        </div>
+        <div class="feature">
+            <h3>参加</h3>
+            <p>{{ stats.tournaments_played }} 场</p>
+        </div>
+        <div class="feature">
+            <h3>平均比赛分</h3>
+            <p>
+                {% if stats.average_percent is None %}
+                    —
+                {% else %}
+                    {{ stats.average_percent }}%
+                {% endif %}
+            </p>
+        </div>
+        <div class="feature">
+            <h3>最好一场</h3>
+            <p>
+                {% if stats.best_percent is None %}
+                    —
+                {% else %}
+                    {{ stats.best_percent }}%
+                {% endif %}
+            </p>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-title">逐场成绩</div>
+        {% if stats.results %}
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col">比赛</th>
+                            <th scope="col">比赛分</th>
+                            <th scope="col"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for result in stats.results %}
+                            <tr>
+                                <td>第 {{ result.tournament.display_number }} 场</td>
+                                <td>
+                                    {% if result.percent is None %}
+                                        <span class="text-body-secondary">无可比成绩</span>
+                                    {% else %}
+                                        {{ result.percent|floatformat:1 }}%
+                                    {% endif %}
+                                </td>
+                                <td><a href="{% url 'app:tournament' pk=result.tournament.pk %}">看成绩</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="page-sub mb-0">还没有打完的比赛。</p>
+        {% endif %}
+    </section>
+{% endblock content %}

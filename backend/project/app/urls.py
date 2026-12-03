@@ -19,6 +19,8 @@ from .views.feeds import CompletedTournamentsFeed
 from .views.hand import (
     HandListView,
     HandsByTableAndBoardGroupView,
+    hand_claim_respond_view,
+    hand_claim_view,
     hand_dispatch_view,
     hand_leave_view,
     hand_serialized_view,
@@ -39,6 +41,7 @@ from .views.teaching import lesson_detail_view, lesson_list_view
 from .views.tournament import (
     director_adjust_view,
     director_dashboard_view,
+    director_kibitz_delay_view,
     director_pause_view,
     director_resume_view,
     new_tournament_view,
@@ -66,6 +69,8 @@ urlpatterns = [
     ),
     path("hand/<int:pk>/", hand_dispatch_view, name="hand-dispatch"),
     path("hand/<int:pk>/leave/", hand_leave_view, name="hand-leave"),
+    path("hand/<int:pk>/claim/", hand_claim_view, name="hand-claim"),
+    path("hand/<int:pk>/claim/respond/", hand_claim_respond_view, name="hand-claim-respond"),
     path("hand/<int:pk>/pbn/", hand_pbn_view, name="hand-pbn"),
     path(
         "hand/<int:pk>/updates/<int:calls>/<int:plays>/",
@@ -101,6 +106,7 @@ urlpatterns = [
         name="player-create-synthetic-partner",
     ),
     path("player/<int:pk>/", player.player_detail_view, name="player"),
+    path("player/<int:pk>/stats/", player.player_stats_view, name="player-stats"),
     path(
         "player/<int:pk>/bot-checkbox-toggle/", player.bot_checkbox_view, name="bot-checkbox-toggle"
     ),
@@ -140,6 +146,11 @@ urlpatterns = [
         "tournament/<int:pk>/director/resume/",
         director_resume_view,
         name="director-resume",
+    ),
+    path(
+        "tournament/<int:pk>/director/kibitz-delay/",
+        director_kibitz_delay_view,
+        name="director-kibitz-delay",
     ),
     path("hand/<int:pk>/director/adjust/", director_adjust_view, name="director-adjust"),
     path("tournament/<int:pk>/pbn/", tournament_pbn_view, name="tournament-pbn"),

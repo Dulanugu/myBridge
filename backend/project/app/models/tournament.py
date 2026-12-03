@@ -345,6 +345,14 @@ class Tournament(models.Model):
         db_comment="When a director paused play, or NULL while the tournament runs",
     )
 
+    kibitz_delay_seconds = models.PositiveSmallIntegerField(
+        default=0,
+        db_comment=(
+            "Spectators see a hand as of this many seconds ago; 0 shows it live. "
+            "Players at the table and directors are never delayed."
+        ),
+    )
+
     practice_difficulty = models.CharField(
         choices=[("easy", "简单"), ("normal", "普通")],
         db_comment="Only meaningful on practice tables; easy plays the lowest legal card.",
@@ -431,7 +439,7 @@ class Tournament(models.Model):
                 ns_id=(h.North, h.South),
                 ew_id=(h.East, h.West),
                 board_id=h.board.pk,
-                **consistent_score(h.get_xscript().final_score()),
+                **consistent_score(h.final_score()),
             )
             for h in complete_hands
             if h.pk not in director_adjustments

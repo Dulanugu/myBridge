@@ -9,6 +9,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
+import app.kibitz
 import app.models
 import app.pbn
 import app.visibility
@@ -32,6 +33,9 @@ def hand_pbn_view(request: HttpRequest, pk: int) -> HttpResponse:
     access = app.visibility.hand_access(hand=hand, viewer=viewer)
     if access.mode is app.visibility.HandViewMode.forbidden:
         return Forbid(access.explanation)
+
+    # Same kibitz delay as the pages, so exporting is not a way around it.
+    app.kibitz.apply(hand=hand, viewer=viewer)
 
     return _pbn_response(app.pbn.pbn_for_hand(hand), filename=f"hand-{hand.pk}.pbn")
 

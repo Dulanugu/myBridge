@@ -106,6 +106,7 @@ class MatchpointScoreTable(tables.Table):
     # they display is either markup or a formatted string.  Sorting on the cell itself
     # ordered the names by the player link's primary key as text ("/player/11/" between
     # "/player/1/" and "/player/3/"), and would put "100%" ahead of "42%".
+    rank = tables.Column(verbose_name="名次", orderable=False, empty_values=())
     pair1 = tables.Column(verbose_name="牌手 1", order_by=("pair1_name", "pair2_name"))
     pair2 = tables.Column(verbose_name="牌手 2", order_by=("pair2_name", "pair1_name"))
     matchpoints = tables.Column(verbose_name="比赛分")
@@ -254,6 +255,11 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                     # matchpoints aren't comparable with everyone else's.  A pair with no
                     # percentage at all (nothing to compare against) sorts last.
                     l_o_d.sort(key=lambda x: cast(float, x["percentage_value"]), reverse=True)
+
+                    # Sorted already, so the rank is just the position. Ties would
+                    # ideally share a number; nobody has complained about that yet.
+                    for position, row in enumerate(l_o_d, start=1):
+                        row["rank"] = position
 
                     context["adjusted_score_explanation"] = _adjusted_score_explanation(t)
 
@@ -495,6 +501,39 @@ def director_resume_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     else:
         django_web_messages.info(request, "比赛本来就没暂停。")
 
+    return redirect("app:director-dashboard", pk=tournament.pk)
+
+
+@require_http_methods(["POST"])
+@director_required
+def director_kibitz_delay_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
+    """设置观战延迟：非参赛者看到的牌局停在 N 秒之前。"""
+    tournament: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    director = _director_of(request)
+
+    try:
+        delay = int(str(request.POST.get("kibitz_delay_seconds", "0")).strip() or "0")
+    except ValueError:
+        django_web_messages.error(request, "延迟得是整数秒，比如 30。")
+        return redirect("app:director-dashboard", pk=tournament.pk)
+
+    if not 0 <= delay <= 600:
+        django_web_messages.error(request, "延迟只能在 0 到 600 秒之间。")
+        return redirect("app:director-dashboard", pk=tournament.pk)
+
+    tournament.kibitz_delay_seconds = delay
+    tournament.save(update_fields=["kibitz_delay_seconds"])
+
+    app.models.record_director_action(
+        actor=director,
+        kind=app.models.DirectorAction.KIND_KIBITZ_DELAY,
+        tournament=tournament,
+        detail=f"观战延迟设为 {delay} 秒",
+    )
+    django_web_messages.success(
+        request,
+        "观战延迟已保存。" if delay else "观战延迟已关闭，旁观者恢复实时观看。",
+    )
     return redirect("app:director-dashboard", pk=tournament.pk)
 
 

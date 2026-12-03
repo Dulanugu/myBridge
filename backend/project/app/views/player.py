@@ -31,6 +31,7 @@ from django_filters.views import FilterView
 
 import app.readers
 import app.rendering
+import app.stats
 import app.zh
 from app.models import PartnerException, Player, TournamentSignup
 from app.models.player import JOIN, SPLIT
@@ -200,6 +201,17 @@ def _partnership_context(
         context["button_context"] = form_stuff
 
     return context
+
+
+@logged_in_as_player_required()
+def player_stats_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """个人统计页：副数、场次、逐场比赛分。"""
+    player: Player = get_object_or_404(Player, pk=pk)
+    return TemplateResponse(
+        request=request,
+        template="player_stats.html",
+        context={"player": player, "stats": app.stats.stats_for(player)},
+    )
 
 
 @require_http_methods(["GET", "POST"])
