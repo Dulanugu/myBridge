@@ -54,6 +54,8 @@
                        class="{% if request.path == '/players/' %}is-active{% endif %}">牌手</a>
                     <a href="{% url 'app:guide' %}"
                        class="{% if request.path == '/guide/' %}is-active{% endif %}">怎么玩</a>
+                    <a href="{% url 'app:learn' %}"
+                       class="{% if '/learn/' in request.path %}is-active{% endif %}">教学</a>
                 </nav>
                 <div class="topbar-actions">
                     {% if user.is_authenticated %}
@@ -157,6 +159,7 @@
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:board-list' %}">牌副</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:players' %}">牌手</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:guide' %}">怎么玩</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'app:learn' %}">教学</a></li>
                     <li class="nav-item">
                         <a class="nav-link text-muted small" href="{{ VERSION|gitlab_link }}">版本 {{ VERSION }}</a>
                     </li>

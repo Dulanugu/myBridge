@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{# 课程正文与测验都是提交后整页刷新，不需要 SSE。 #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% block title %}
+    {{ lesson.title }}
+{% endblock title %}
+{% block content %}
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">{{ lesson.title }}</h1>
+            <p class="page-sub">{{ lesson.summary }} · 约 {{ lesson.minutes }} 分钟</p>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            {% if progress %}<span class="pill">最好 {{ progress.best_score }} 分</span>{% endif %}
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'app:learn' %}">回教学</a>
+        </div>
+    </header>
+
+    <article class="panel lesson-body">{{ lesson.body|safe }}</article>
+
+    {% if result %}
+        <section class="panel">
+            <div class="panel-title">测验结果：{{ result.correct }} / {{ result.total }}（{{ result.percent }} 分）</div>
+            {% for fb in result.feedbacks %}
+                <div style="margin-bottom: 1.25rem">
+                    <strong>{{ forloop.counter }}. {{ fb.question.prompt }}</strong>
+                    <p>
+                        {% if fb.is_correct %}
+                            ✅ 答对了
+                        {% else %}
+                            ❌ 答错了
+                        {% endif %}
+                        {% if fb.chosen %}（你选的是：{{ fb.chosen.text }}）{% else %}（没有选择）{% endif %}
+                    </p>
+                    {% if not fb.is_correct %}<p>正确答案：{{ fb.correct_choice.text }}</p>{% endif %}
+                    {% if fb.question.explanation %}<p class="page-sub">{{ fb.question.explanation }}</p>{% endif %}
+                </div>
+            {% endfor %}
+            <div class="d-flex gap-2 flex-wrap">
+                <form method="post" class="m-0">
+                    {% csrf_token %}
+                    <button class="btn btn-outline-primary" type="submit">再做一次</button>
+                </form>
+                {% if next_lesson %}
+                    <a class="btn btn-primary"
+                       href="{% url 'app:lesson' slug=next_lesson.slug %}">下一课：{{ next_lesson.title }}</a>
+                {% else %}
+                    <a class="btn btn-primary" href="{% url 'app:learn' %}">回教学首页</a>
+                {% endif %}
+            </div>
+        </section>
+    {% else %}
+        <section class="panel">
+            <div class="panel-title">小测验</div>
+            {% if not user.player %}
+                <p class="page-sub">现在可以随手做；登录后提交会记录成绩。</p>
+            {% endif %}
+            <form method="post">
+                {% csrf_token %}
+                {% for question in lesson.questions %}
+                    <fieldset style="margin-bottom: 1.25rem; border: 0; padding: 0">
+                        <legend style="font-size: 1rem; font-weight: 600">
+                            {{ forloop.counter }}. {{ question.prompt }}
+                        </legend>
+                        {% for choice in question.choices %}
+                            <label style="display: block; margin: 0.25rem 0">
+                                <input type="radio"
+                                       name="q{{ forloop.parentloop.counter0 }}"
+                                       value="{{ forloop.counter0 }}" />
+                                {{ choice.text }}
+                            </label>
+                        {% endfor %}
+                    </fieldset>
+                {% endfor %}
+                <button class="btn btn-primary" type="submit">提交答案</button>
+            </form>
+        </section>
+    {% endif %}
+{% endblock content %}

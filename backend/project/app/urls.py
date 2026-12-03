@@ -33,6 +33,7 @@ from .views.rooms import (
     room_start_view,
     room_view,
 )
+from .views.teaching import lesson_detail_view, lesson_list_view
 from .views.tournament import (
     director_adjust_view,
     director_dashboard_view,
@@ -71,6 +72,8 @@ urlpatterns = [
     path("serialized/hand/<int:pk>/", hand_serialized_view, name="serialized-hand-detail"),
     path("hand/<hand_pk>/open-access-toggle/", open_access_toggle_view, name="open-access-toggle"),
     path("lobby/", lobby.lobby, name="lobby"),
+    path("learn/", lesson_list_view, name="learn"),
+    path("learn/<str:slug>/", lesson_detail_view, name="lesson"),
     path("rooms/new/", room_create_view, name="room-create"),
     path("rooms/join/", room_join_view, name="room-join"),
     path("room/<str:code>/", room_view, name="room"),
