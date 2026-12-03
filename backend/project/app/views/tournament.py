@@ -498,6 +498,39 @@ def director_resume_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     return redirect("app:director-dashboard", pk=tournament.pk)
 
 
+@require_http_methods(["POST"])
+@director_required
+def director_kibitz_delay_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
+    """设置观战延迟：非参赛者看到的牌局停在 N 秒之前。"""
+    tournament: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    director = _director_of(request)
+
+    try:
+        delay = int(str(request.POST.get("kibitz_delay_seconds", "0")).strip() or "0")
+    except ValueError:
+        django_web_messages.error(request, "延迟得是整数秒，比如 30。")
+        return redirect("app:director-dashboard", pk=tournament.pk)
+
+    if not 0 <= delay <= 600:
+        django_web_messages.error(request, "延迟只能在 0 到 600 秒之间。")
+        return redirect("app:director-dashboard", pk=tournament.pk)
+
+    tournament.kibitz_delay_seconds = delay
+    tournament.save(update_fields=["kibitz_delay_seconds"])
+
+    app.models.record_director_action(
+        actor=director,
+        kind=app.models.DirectorAction.KIND_KIBITZ_DELAY,
+        tournament=tournament,
+        detail=f"观战延迟设为 {delay} 秒",
+    )
+    django_web_messages.success(
+        request,
+        "观战延迟已保存。" if delay else "观战延迟已关闭，旁观者恢复实时观看。",
+    )
+    return redirect("app:director-dashboard", pk=tournament.pk)
+
+
 def _parse_percentage(raw: str) -> float:
     return float(str(raw).strip().rstrip("%"))
 

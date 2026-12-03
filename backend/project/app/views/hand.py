@@ -24,6 +24,7 @@ from django.views.decorators.http import require_http_methods
 from django_filters import FilterSet
 from django_filters.views import FilterView
 
+import app.kibitz
 import app.models
 import app.readers
 import app.rendering
@@ -533,6 +534,8 @@ def hand_dispatch_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     if access.mode is app.visibility.HandViewMode.forbidden:
         return Custom403(request, access.explanation)
 
+    app.kibitz.apply(hand=hand, viewer=viewer)
+
     if access.mode is app.visibility.HandViewMode.interactive:
         return _interactive_view(request, hand)
 
@@ -659,6 +662,8 @@ def hand_serialized_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     access = app.visibility.hand_access(hand=hand, viewer=_player_of(request))
     if access.mode is app.visibility.HandViewMode.forbidden:
         return Custom403(request, access.explanation)
+
+    app.kibitz.apply(hand=hand, viewer=_player_of(request))
 
     if not request.user.is_authenticated:
         xscript = hand.get_xscript()

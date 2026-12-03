@@ -345,6 +345,14 @@ class Tournament(models.Model):
         db_comment="When a director paused play, or NULL while the tournament runs",
     )
 
+    kibitz_delay_seconds = models.PositiveSmallIntegerField(
+        default=0,
+        db_comment=(
+            "Spectators see a hand as of this many seconds ago; 0 shows it live. "
+            "Players at the table and directors are never delayed."
+        ),
+    )
+
     practice_difficulty = models.CharField(
         choices=[("easy", "简单"), ("normal", "普通")],
         db_comment="Only meaningful on practice tables; easy plays the lowest legal card.",

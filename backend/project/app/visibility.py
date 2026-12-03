@@ -275,6 +275,11 @@ def hand_access(*, hand: Hand, viewer: Player | None) -> HandAccess:
     relationship, viewers_own_hand = board_relationship(board=board, viewer=viewer)
 
     if relationship is BoardRelationship.never_seen_it:
+        if board.tournament.kibitz_delay_seconds > 0:
+            # With a kibitz delay the page shows the board as it was a while ago, and
+            # `app.kibitz` truncates the transcript accordingly, so watching cannot
+            # leak what another table is about to face.
+            return HandAccess(HandViewMode.read_only)
         return HandAccess(
             HandViewMode.forbidden,
             f"你（{viewer}）没打过第 {board.display_number} 副，所以看不到这局。",

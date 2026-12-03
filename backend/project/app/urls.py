@@ -39,6 +39,7 @@ from .views.teaching import lesson_detail_view, lesson_list_view
 from .views.tournament import (
     director_adjust_view,
     director_dashboard_view,
+    director_kibitz_delay_view,
     director_pause_view,
     director_resume_view,
     new_tournament_view,
@@ -144,6 +145,11 @@ urlpatterns = [
         "tournament/<int:pk>/director/resume/",
         director_resume_view,
         name="director-resume",
+    ),
+    path(
+        "tournament/<int:pk>/director/kibitz-delay/",
+        director_kibitz_delay_view,
+        name="director-kibitz-delay",
     ),
     path("hand/<int:pk>/director/adjust/", director_adjust_view, name="director-adjust"),
     path("tournament/<int:pk>/pbn/", tournament_pbn_view, name="tournament-pbn"),

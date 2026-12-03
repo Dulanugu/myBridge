@@ -31,6 +31,26 @@
         {% endif %}
         <a class="btn btn-outline-secondary" href="{% url 'app:tournament' pk=tournament.pk %}">比赛页</a>
     </div>
+
+    <div class="panel mb-4">
+        <div class="panel-title">观战延迟</div>
+        <form method="post"
+              action="{% url 'app:director-kibitz-delay' pk=tournament.pk %}"
+              class="d-flex gap-2 align-items-center flex-wrap">
+            {% csrf_token %}
+            <label class="small" for="kibitz-delay">非参赛者看到 {{ tournament.kibitz_delay_seconds }} 秒前的牌局</label>
+            <input class="form-control form-control-sm"
+                   id="kibitz-delay"
+                   type="number"
+                   min="0"
+                   max="600"
+                   style="width: 6rem"
+                   name="kibitz_delay_seconds"
+                   value="{{ tournament.kibitz_delay_seconds }}" />
+            <span class="small text-body-secondary">秒（0 = 实时；参赛者与裁判不受影响）</span>
+            <button class="btn btn-sm btn-outline-primary" type="submit">保存</button>
+        </form>
+    </div>
     <h2 class="h4">牌局</h2>
     <div class="table-responsive">
         <table class="table table-sm align-middle">

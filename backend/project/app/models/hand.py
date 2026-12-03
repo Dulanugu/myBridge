@@ -423,36 +423,51 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
             cache.delete(self._cache_key())
 
     def get_xscript(self) -> HandTranscript:
-        def calls() -> Iterator[tuple[libPlayer, libCall]]:
-            for seat, call in self.annotated_calls:
-                player = self.libPlayers_by_libSeat[seat]
-                yield (player, call.libraryThing)
+        # Kibitz delay: a spectator watching a hand in progress must not see the last
+        # few seconds. `views.hand` stamps this on the instance before rendering (see
+        # `_apply_kibitz_delay`), which makes every nested `get_xscript()` -- and the
+        # PBN exporter -- agree, without threading a parameter through every renderer.
+        cutoff = getattr(self, "_xscript_cutoff", None)
+        if cutoff is not None:
+            return self._build_xscript(cutoff=cutoff)
 
         if (_xscript := self._cache_get()) is None:
-            lib_table = self.lib_table_with_cards_as_dealt
-            auction = Auction(table=lib_table, dealer=Seat(self.board.dealer))
-            dealt_cards_by_seat: CBS = {
-                Seat(direction): self.board.cards_for_direction_letter(direction)
-                for direction in "NESW"
-            }
-
-            for player, call in calls():
-                auction.append_located_call(player=player, call=call)
-
-            _xscript = HandTranscript(
-                table=lib_table,
-                auction=auction,
-                ns_vuln=self.board.ns_vulnerable,
-                ew_vuln=self.board.ew_vulnerable,
-                dealt_cards_by_seat=dealt_cards_by_seat,
-            )
-
-            for play in self.plays:
-                _xscript.add_card(libCard.deserialize(play.serialized))
-
+            _xscript = self._build_xscript()
             self._cache_set(_xscript)
 
         return _xscript
+
+    def _build_xscript(self, cutoff: datetime.datetime | None = None) -> HandTranscript:
+        """Replay the records, optionally only those written by `cutoff`."""
+        calls = list(self.calls)
+        plays = list(self.plays)
+        if cutoff is not None:
+            calls = [call for call in calls if call.created <= cutoff]
+            plays = [play for play in plays if play.created <= cutoff]
+
+        lib_table = self.lib_table_with_cards_as_dealt
+        auction = Auction(table=lib_table, dealer=Seat(self.board.dealer))
+        dealt_cards_by_seat: CBS = {
+            Seat(direction): self.board.cards_for_direction_letter(direction)
+            for direction in "NESW"
+        }
+
+        for seat, call in zip(self._seat_cycle_starting_with_dealer, calls):
+            player = self.libPlayers_by_libSeat[seat]
+            auction.append_located_call(player=player, call=call.libraryThing)
+
+        xscript = HandTranscript(
+            table=lib_table,
+            auction=auction,
+            ns_vuln=self.board.ns_vulnerable,
+            ew_vuln=self.board.ew_vulnerable,
+            dealt_cards_by_seat=dealt_cards_by_seat,
+        )
+
+        for play in plays:
+            xscript.add_card(libCard.deserialize(play.serialized))
+
+        return xscript
 
     def serializable_xscript(self) -> Any:
         return self.get_xscript().serializable()
