@@ -79,7 +79,7 @@ docker compose up -d        # 会重建 django
 | 方式 | 地址 |
 |---|---|
 | 局域网 | `http://你的局域网IP:9000` |
-| frp（TCP 隧道） | `http://frp域名:远程端口` —— **必须带端口**；不带端口访问 80/443 会被 frp 拦成 501 |
+| frp（TCP 隧道） | **走下面的 TLS 代理**，见「通过 frp / Sakura 隧道访问」 |
 
 ### 常见报错对照
 
@@ -87,11 +87,74 @@ docker compose up -d        # 会重建 django
 |---|---|---|
 | `400 Bad Request` | Host 不在 `ALLOWED_HOSTS` | 确认改的是 `dev_settings.py`，且重建了镜像 |
 | 登录 `403 CSRF` | Origin 不在 `CSRF_TRUSTED_ORIGINS` | 按上面填环境变量，**带端口** |
-| frp 日志 `连接被拒绝` | 隧道本地端口不是 9000 | 改隧道配置并重启隧道 |
-| frp 返回 `501 Not Implemented` | 用 HTTP 访问了 TCP 隧道的 80/443 | 改用 `http://域名:远程端口` |
-| HTTPS 一直转圈 | TCP 隧道不做 TLS，本地是明文 | 用 HTTP 访问，或改用 HTTPS 隧道 + 本地 TLS |
+| frp 日志 `连接被拒绝` | 隧道本地端口填错 | 指向 `18443`（TLS 代理）或 `9000`（HTTP） |
+| frp 返回 `501 Not Implemented` | **Sakura 拦截明文 HTTP**，只放行 TLS | 用 `tls-proxy` + `https://`，见下一节 |
+| HTTPS 一直转圈 | 隧道指到了明文 9000 | 改指 `18443` |
 
 > 以上都是**临时联机**手段。正式对外请用 `prod_settings` + 反向代理（Caddy）+ 域名 + 备案。
+
+## 通过 frp / Sakura 隧道访问（https）
+
+**为什么需要这一层**：Sakura 的 TCP 隧道会**拦截明文 HTTP**（返回 `501`，响应头 `Server: SakuraFrp`），
+只放行 TLS。所以隧道不能直接指向 Django 的 `9000`，必须先经过一个 TLS 终止层。
+
+仓库自带了这个层（`backend/tunnel-nginx/`），`docker compose up -d` 会自动启动：
+
+```
+浏览器 --https--> frp 节点 --TCP--> 本机 18443 (tls-proxy, 自签证书) --http--> django:9000
+```
+
+| 项 | 值 |
+|---|---|
+| 容器 | `server-tls-proxy-1` |
+| 监听 | `127.0.0.1:18443` → 容器 443（**只绑本机**，不对局域网开放） |
+| 证书 | 首次启动自动生成（CN 由 `TLS_CN` 决定，默认 `frp-end.com`），存在 `tls_certs` 卷，10 年有效 |
+| SSE | 已配 `proxy_buffering off` + `proxy_read_timeout 3600s`，叫牌/出牌实时更新不受影响 |
+
+### 步骤
+
+1. 起服务（会自动带上 tls-proxy）：
+
+   ```powershell
+   cd backend
+   docker compose up -d
+   docker compose ps tls-proxy      # 确认是 Up
+   ```
+
+2. Sakura 面板：隧道 **本地端口改成 `18443`**（不是 9000），保存并**重启隧道**
+
+3. 浏览器打开 **`https://frp-end.com:34891`**（一定是 **https**）
+
+4. 出现「您的连接不是私密连接」→ **高级 → 继续前往**（自签证书的正常现象）
+
+5. 如果登录报 `403 CSRF`，在 `backend/.env` 里补上 https 的地址再重建：
+
+   ```ini
+   CSRF_TRUSTED_ORIGINS=https://frp-end.com:34891
+   ```
+
+   ```powershell
+   docker compose up -d
+   ```
+
+### 换域名 / 换证书
+
+```powershell
+# 改 CN（比如隧道域名变了）
+$env:TLS_CN="xxx.natfrp.cloud"; docker compose up -d tls-proxy
+
+# 或直接删卷重新生成
+docker compose down tls-proxy
+docker volume rm backend_tls_certs
+docker compose up -d tls-proxy
+```
+
+### 验证
+
+```powershell
+curl.exe -k -o NUL -w "%{http_code}`n" https://127.0.0.1:18443/          # 期望 200
+curl.exe -k -o NUL -w "%{http_code}`n" -H "Host: frp-end.com:34891" https://127.0.0.1:18443/
+```
 
 ## 常用命令
 

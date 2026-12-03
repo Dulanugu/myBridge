@@ -4,6 +4,7 @@ include:
 
 volumes:
   django_static_root: {}
+  tls_certs: {}
   grafana_data:
   postgres_data: {}
   prom_data:
@@ -48,7 +49,7 @@ services:
       # is only correct under dev_settings, which never sets SECURE_SSL_REDIRECT at all.
       BRIDGE_BASE_URL: ${BRIDGE_BASE_URL:-http://django:9000}
       DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-}
-      # 局域网 / frp 隧道联机时，把浏览器 Origin 加进 CSRF 白名单（逗号分隔）
+      # 鐏炩偓閸╃喓缍?/ frp 闂呇囦壕閼辨梹婧€閺冭绱濋幎濠冪セ鐟欏牆娅?Origin 閸旂姾绻?CSRF 閻ц棄鎮曢崡鏇礄闁褰块崚鍡涙閿?
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
       DOCKER_CONTEXT: ${DOCKER_CONTEXT:-} # so each machine "knows" where it is -- orbstack, hetz, ls, &c
       HOSTNAME: ${HOSTNAME:-} # for Tailscale hostname detection in setup_oauth
@@ -290,6 +291,20 @@ services:
       - "127.0.0.1:6379:6379"
     restart: unless-stopped
 
+
+  # 给 frp / Sakura 隧道用的 TLS 终止层：隧道 -> 本机 18443(https) -> django:9000
+  # 只在 127.0.0.1 监听，不对外暴露；证书存在 tls_certs 卷，首次启动自动生成。
+  tls-proxy:
+    image: bridge-tls-proxy
+    build:
+      context: ./tunnel-nginx
+    ports:
+      - "127.0.0.1:18443:443"
+    depends_on:
+      - django
+    environment:
+      TLS_CN: ${TLS_CN:-frp-end.com}
+    restart: unless-stopped
 secrets:
   django_secret:
     environment: "DJANGO_SECRET_KEY"
