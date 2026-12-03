@@ -1,4 +1,4 @@
-name: CI
+﻿name: CI
 
 # 每次推送到 main、每次 PR，以及手动触发时运行。
 on:
@@ -6,6 +6,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+
+# 同一个 PR 连着推几次时，取消还没跑完的旧运行，只留最新那次。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "t"
 
 jobs:
   # ── 1. 仓库卫生：别把密钥和大文件提交进来 ──────────────────────────
@@ -47,7 +55,95 @@ jobs:
       - name: compileall（不导入，只编译）
         run: python -m compileall -q backend/project backend/stubs
 
-  # ── 3. 后端镜像：手动触发，验证 Dockerfile 还能构建 ──────────────────
+  # ── 3. 后端 lint：ruff（不用装项目依赖，几十秒） ────────────────────
+  lint:
+    name: 后端 lint（ruff）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      # 版本和 uv.lock 里钉的一致（backend/pyproject.toml 的 "ruff==0.16.*"）。
+      - name: ruff check
+        working-directory: backend
+        run: uvx ruff@0.16.10 check project
+      - name: ruff format --check
+        working-directory: backend
+        run: uvx ruff@0.16.10 format --check project
+
+  # ── 4. 后端测试：pytest + PostgreSQL + Redis ───────────────────────
+  #
+  # 这是新加的核心 job。以前 CI 只查语法，坏代码照样能合进 main。
+  # 依赖按 uv.lock 装，和 Dockerfile 里的 `uv sync` 是同一份解析结果。
+  test:
+    name: 后端测试（pytest）
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bridge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DJANGO_SETTINGS_MODULE: project.test_settings
+      DJANGO_SECRET_FILE: ${{ runner.temp }}/django_secret
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASS: postgres
+      PGDATABASE: bridge
+      REDIS_HOST: 127.0.0.1
+      AI_BOT_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          # 依赖变了才重新下载；没变直接命中缓存。
+          cache-dependency-glob: backend/uv.lock
+
+      - name: 写 Django secret（测试用，不是真密钥）
+        run: python3 -c "import secrets; print(secrets.token_urlsafe(64))" > "$DJANGO_SECRET_FILE"
+
+      # backend/.python-version 是 3.15，uv 会自己下载对应解释器，
+      # 和 Docker 镜像用的同一版本，避免“本地过、CI 不过”。
+      - name: 安装依赖（按 uv.lock）
+        working-directory: backend
+        run: uv sync --frozen --dev
+
+      # 改了模型忘了写迁移，这里直接红，不用等部署时才发现。
+      - name: 迁移文件是否齐全
+        working-directory: backend/project
+        run: uv run --frozen python manage.py makemigrations --check --dry-run
+
+      - name: pytest（跳过 Playwright）
+        working-directory: backend/project
+        run: >-
+          uv run --frozen python -m pytest app
+          -q -p no:cacheprovider
+          -m "not playwright"
+          --ignore=app/test_ui_playwright.py
+
+  # ── 5. 后端镜像：手动触发，验证 Dockerfile 还能构建 ──────────────────
   backend-image:
     name: 构建后端镜像（手动触发）
     if: github.event_name == 'workflow_dispatch'
