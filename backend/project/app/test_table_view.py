@@ -1,4 +1,5 @@
 import pytest
+from django.templatetags.static import static
 from pytest_django import Settings
 
 import app.readers
@@ -9,8 +10,6 @@ from bridge.seat import Seat
 
 from .models import Hand
 from .testutils import set_auction_to
-from django.templatetags.static import static
-
 from .views.hand import RANK_FILE_LABEL, SUIT_LETTER_BY_NAME, _hand_HTML_for_seat
 
 

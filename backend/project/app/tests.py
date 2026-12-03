@@ -7,7 +7,6 @@ import pytest
 from django.conf import settings
 from django.contrib import auth
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse
 from django.templatetags.static import static
 from django.test import Client, RequestFactory
 from django.urls import reverse
