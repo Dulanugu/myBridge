@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 {# Nothing on this page changes by itself, so it spends no SSE connection; the #}
-{# browser only gets six.  The navbar's bot-checkbox therefore won't update live #}
-{# here, which is a fair trade for a page you're reading rather than playing at. #}
-{# See docs/README.sse.md. #}
+{# browser only gets six.  See docs/README.sse.md.                            #}
 {% block sse_connection %}
 {% endblock sse_connection %}
 {% load fastdev %}
@@ -11,106 +9,122 @@
     {{ tournament }}
 {% endblock title %}
 {% block content %}
-    {% if button %}
-        <form action="{% url 'app:tournament-signup' pk=tournament.pk %}"
-              method="post">
-            {% csrf_token %}
-            {{ button }}
-        </form>
-    {% endif %}
-    <h1>比赛 #{{ tournament.display_number }}</h1>
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">第 {{ tournament.display_number }} 场</h1>
+            <p class="page-sub">
+                {{ tournament.status_display }}
+                {% if tournament.status_str == "Complete" %}
+                    {% if tournament.play_completion_deadline %}
+                        · 完成于 {{ tournament.completed_at }} {{ tournament.play_completion_deadline|date:"e" }}
+                    {% endif %}
+                {% elif tournament.status_str == "Running" %}
+                    {% if tournament.play_completion_deadline %}
+                        · 打牌截止 {{ tournament.play_completion_deadline }} {{ tournament.play_completion_deadline|date:"e" }}
+                    {% endif %}
+                {% elif tournament.status_str == "OpenForSignup" %}
+                    {% if tournament.signup_deadline %}
+                        · 报名截止 {{ tournament.signup_deadline }} {{ tournament.signup_deadline|date:"e" }}
+                    {% endif %}
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if button %}
+                <form action="{% url 'app:tournament-signup' pk=tournament.pk %}" method="post" class="m-0">
+                    {% csrf_token %}
+                    {{ button }}
+                </form>
+            {% endif %}
+            {% if speed_things_up_button %}
+                <form action="{% url 'app:tournament-void-signup-deadline' pk=tournament.pk %}"
+                      method="post"
+                      class="m-0">
+                    {% csrf_token %}
+                    {{ speed_things_up_button }}
+                </form>
+            {% endif %}
+            {% if can_direct %}
+                <a class="btn btn-sm btn-outline-warning"
+                   href="{% url 'app:director-dashboard' pk=tournament.pk %}">裁判台</a>
+            {% endif %}
+        </div>
+    </header>
+
     {% if is_paused %}
         <div class="alert alert-warning">比赛已由裁判暂停，恢复前谁都不能叫牌或出牌。</div>
     {% endif %}
-    {% if can_direct %}
-        <a class="btn btn-sm btn-outline-warning"
-           href="{% url 'app:director-dashboard' pk=tournament.pk %}">裁判台</a>
-    {% endif %}
+
     {% ifexists movement_headers %}
-        <table id="movement" class="table caption-top">
-            <caption>轮转——每轮 {{ movement_boards_per_round }} 副；节奏——每副 {{ tournament.tempo_seconds }} 秒</caption>
-            <thead>
-                <tr>
-                    {% for h in movement_headers %}<th scope="col">{{ h }}</th>{% endfor %}
-                </tr>
-            </thead>
-            <tbody class="table-group-divider">
-                {% for row in movement_rows %}
-                    <tr>
-                        {% for datum in row %}<td>{{ datum }}</td>{% endfor %}
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        <hr />
-    {% endifexists %}
-    {% if tournament.status_str == "Complete" %}
-        <span style="font-size: 2em;">
-            {% if tournament.play_completion_deadline %}
-                {# TODO -- figure out when it really completed! #}
-                完成于 {{ tournament.completed_at }} {{ tournament.play_completion_deadline|date:"e" }}
-            {% else %}
-                已完成。
-            {% endif %}
-        </span>
-        <hr />
-        {% ifexists matchpoint_score_table %}
-            {% include "matchpoint-table-partial.html#matchpoint-table-partial" %}
-            <hr />
-        {% endifexists %}
-        {% ifexists missing_matchpoint_explanation %}
-            {{ missing_matchpoint_explanation }}
-            <hr />
-        {% endifexists %}
-        <span><a href="{% url 'app:board-list' %}?tournament__display_number={{ tournament.display_number }}">牌副</a>.</span>
-        <span><a href="{% url 'app:hand-list' %}?board__tournament__display_number={{ tournament.display_number }}">牌局</a>.</span>
-        <span><a href="{% url 'app:tournament-pbn' pk=tournament.pk %}">PBN</a>.</span>
-    {% elif tournament.status_str == "Running" %}
-        <span style="font-size: 2em;">
-            {% if tournament.play_completion_deadline %}
-                进行至 {{ tournament.play_completion_deadline }} {{ tournament.play_completion_deadline|date:"e" }}
-            {% else %}
-                进行中。
-            {% endif %}
-        </span>
-    {% elif tournament.status_str == "OpenForSignup" %}
-        <span style="font-size: 2em;">报名开放至 {{ tournament.signup_deadline }} {{ tournament.signup_deadline|date:"e" }}</span>。
-        {% if speed_things_up_button %}
-            <form action="{% url 'app:tournament-void-signup-deadline' pk=tournament.pk %}"
-                  method="post">
-                {% csrf_token %}
-                {{ speed_things_up_button }}
-            </form>
-        {% endif %}
-        <hr />
-        {{ comment }}
-        <div class="table-responsive">
-            <table id="player-list" class="table table-hover caption-top">
-                <caption>已报名牌手</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">谁</th>
-                        <th scope="col">同伴</th>
-                    </tr>
-                </thead>
-                <tbody class="table-group-divider">
-                    {% for signup in signed_up_players %}
-                        <tr style="border: 1px dotted">
-                            <td>{{ signup.player|sedate_link:user }}</td>
-                            <td>
-                                {% if signup.player.partner %}
-                                    {{ signup.player.partner|sedate_link:user }}
-                                {% else %}
-                                    😢
-                                {% endif %}
-                            </td>
+        <section class="panel">
+            <div class="panel-title">轮转</div>
+            <p class="page-sub">每轮 {{ movement_boards_per_round }} 副；节奏为每副 {{ tournament.tempo_seconds }} 秒</p>
+            <div class="table-responsive">
+                <table id="movement" class="table table-sm">
+                    <thead>
+                        <tr>
+                            {% for h in movement_headers %}<th scope="col">{{ h }}</th>{% endfor %}
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    {% else %}
-        请告诉你们的 IT 同学：我不认识比赛状态 "{{ tournament.status_str }}"
+                    </thead>
+                    <tbody>
+                        {% for row in movement_rows %}
+                            <tr>
+                                {% for datum in row %}<td>{{ datum }}</td>{% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endifexists %}
+
+    {% if tournament.status_str == "Complete" %}
+        <section class="panel">
+            <div class="panel-title">成绩</div>
+            {% ifexists matchpoint_score_table %}
+                {% include "matchpoint-table-partial.html#matchpoint-table-partial" %}
+            {% endifexists %}
+            {% ifexists missing_matchpoint_explanation %}
+                <p class="page-sub">{{ missing_matchpoint_explanation }}</p>
+            {% endifexists %}
+            <div class="d-flex gap-3 mt-2">
+                <a href="{% url 'app:board-list' %}?tournament__display_number={{ tournament.display_number }}">这副比赛的所有牌副</a>
+                <a href="{% url 'app:hand-list' %}?board__tournament__display_number={{ tournament.display_number }}">所有牌局</a>
+                <a href="{% url 'app:tournament-pbn' pk=tournament.pk %}">导出 PBN</a>
+            </div>
+        </section>
+    {% elif tournament.status_str == "OpenForSignup" %}
+        <section class="panel">
+            <div class="panel-title">已报名牌手</div>
+            <div class="table-responsive">
+                <table id="player-list" class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th scope="col">谁</th>
+                            <th scope="col">同伴</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for signup in signed_up_players %}
+                            <tr>
+                                <td>{{ signup.player|sedate_link:user }}</td>
+                                <td>
+                                    {% if signup.player.partner %}
+                                        {{ signup.player.partner|sedate_link:user }}
+                                    {% else %}
+                                        <span class="pill pill--muted">还没搭档</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="2" class="empty">还没有人报名。</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% ifexists comment %}<p class="page-sub mt-2">{{ comment }}</p>{% endifexists %}
+        </section>
     {% endif %}
-    <hr>
 {% endblock content %}

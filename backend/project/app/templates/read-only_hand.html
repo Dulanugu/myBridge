@@ -11,64 +11,78 @@
 {% block sse_connection %}
     {% if not hand.is_complete and not hand.is_abandoned %}{{ block.super }}{% endif %}
 {% endblock sse_connection %}
+{% block container_class %}page page--wide{% endblock container_class %}
 {% block content %}
-    <div {% if hand.is_abandoned %}style="text-decoration-line: line-through;"{% endif %}>
-        <h2>
-            回顾 {{ terse_description }}，打于 {{ hand.last_action_time }} {{ hand.last_action_time | date:"e" }}
-        </h2>
-        <h2>{{ hand.auction.status|zh_status }}</h2>
-        <h1>{{ score }}</h1>
-        <p>
+    <header class="page-head">
+        <div>
+            <h1 class="page-title{% if hand.is_abandoned %} is-abandoned{% endif %}">
+                {{ terse_description }}
+            </h1>
+            <p class="page-sub">
+                {{ hand.auction.status|zh_status }}
+                · 打于 {{ hand.last_action_time }} {{ hand.last_action_time|date:"e" }}
+            </p>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
             <a class="btn btn-sm btn-outline-secondary"
                href="{% url 'app:hand-pbn' pk=hand.pk %}">下载 PBN</a>
-        </p>
-    </div>
+            <div class="game-score">{{ score }}</div>
+        </div>
+    </header>
     {% include "hand-status-banner.html" %}
     {% if hand.is_abandoned %}
-        <div>
-            <h1 style="text-align: center; color: red">本局已作废，原因：{{ hand.abandoned_because }}</h1>
-        </div>
+        <p class="page-sub">作废原因：{{ hand.abandoned_because }}</p>
     {% endif %}
     {% ifexists request.user.player %}
-        {% if request.user.player.current_hand %}当前牌局：{{ request.user.player.current_hand|hand_link }}{% endif %}
+        {% if request.user.player.current_hand %}
+            <p class="page-sub">
+                当前牌局：{{ request.user.player.current_hand|hand_link }}
+            </p>
+        {% endif %}
     {% endifexists %}
-    <div style="display: flex; overflow: auto;">{% include "four-hands.html" with class="hand mediumfont" %}</div>
-    <div style="display: flex;">
-        <div style="flex-grow: 1">{% include "auction.html" %}</div>
+
+    <div class="game-body">
+        <div>
+            {% include "four-hands.html" %}
+        </div>
+        <aside class="game-side">
+            {% include "auction.html" %}
+        </aside>
     </div>
-    <div>
-        {# TODO -- omit this if app.visibility.may_see_cards wouldn't let us see the cards #}
-        <table class="table caption-top">
-            <caption>打牌</caption>
-            <thead>
-                <tr>
-                    <th>墩</th>
-                    <th>首攻</th>
-                    <th>第 2</th>
-                    <th>第 3</th>
-                    <th>第 4</th>
-                    <th>N/S</th>
-                    <th>E/W</th>
-                </tr>
-            </thead>
-            <tbody class="table-group-divider">
-                {% for t in annotated_tricks %}
+
+    <section class="panel review-tricks">
+        <div class="panel-title">出牌记录</div>
+        <div class="table-responsive">
+            <table class="table table-sm caption-top">
+                <thead>
                     <tr>
-                        <th>{{ t.number }} {{ t.seat }}</th>
-                        {% for p in t.plays %}
-                            <td>
-                                <div {% if p.wins_the_trick %}style="background-color: lightgreen;"{% endif %}>
-                                    <span {% ifexists p.card.color %}style="color: {{ p.card.color }}"{% endifexists %}>{{ p.card }}</span>
-                                </div>
-                            </td>
-                        {% endfor %}
-                        <td>{% if t.ns %}✔{% endif %}</td>
-                        <td>{% if t.ew %}✔{% endif %}</td>
+                        <th>墩</th>
+                        <th>首攻</th>
+                        <th>第 2</th>
+                        <th>第 3</th>
+                        <th>第 4</th>
+                        <th>N/S</th>
+                        <th>E/W</th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    {% for t in annotated_tricks %}
+                        <tr>
+                            <th>{{ t.number }} {{ t.seat }}</th>
+                            {% for p in t.plays %}
+                                <td>
+                                    <span {% if p.wins_the_trick %}class="trick-winner"{% endif %}
+                                          {% ifexists p.card.color %}style="color: {{ p.card.color }}"{% endifexists %}>{{ p.card }}</span>
+                                </td>
+                            {% endfor %}
+                            <td>{% if t.ns %}✔{% endif %}</td>
+                            <td>{% if t.ew %}✔{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
 {% endblock content %}
 {% block scripts %}
     {# Rides the page's single connection, opened in base.html -- which a finished hand #}
@@ -76,10 +90,7 @@
     {% if user.is_authenticated and not hand.is_complete and not hand.is_abandoned %}
         <script>
  window.bridgeEventSource.addEventListener('table', function (e) {
-     const data = JSON.parse(e.data);
-     console.log("Hand event listener saw " + Object.keys(data));
      window.location.reload();
-
  }, false);
         </script>
     {% endif %}

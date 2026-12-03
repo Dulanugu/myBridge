@@ -1,16 +1,22 @@
 {% load player_extras %}
 {% partialdef chat-html-partial %}
-    <div id="chat-html-partial" style="border: 1px solid;" class="container">
-        <div>
+    <div id="chat-html-partial" class="chat">
+        <div id="chat-log"
+             class="chat-log"
+             hx-swap="beforeend scroll:bottom"
+             sse-swap="chat">{% for message in chat_messages %}{{ message }}{% endfor %}</div>
+        <div class="chat-input-row">
             <input autofocus
                    id="input"
+                   class="form-control form-control-sm"
                    type="text"
                    name="message"
+                   placeholder="说点什么…"
                    hx-post="{{ chat_post_endpoint }}"
                    hx-swap="none"
                    hx-trigger="keyup[key=='Enter']"
                    {% if chat_disabled %}disabled{% endif %} />
-            <button class="btn btn-primary"
+            <button class="btn btn-sm btn-primary"
                     hx-include="#input"
                     hx-post="{{ chat_post_endpoint }}"
                     hx-swap="none"
@@ -26,19 +32,6 @@
                 {% endif %}
             </button>
         </div>
-        <div>
-            聊天记录：{{ user.player|styled_link:user }} 与 {{ chat_target|styled_link:user }}
-            {# No sse-connect: this rides the shared connection on <body>, which subscribes #}
-            {# to our chat channel because the page passes ?chat= in sse_channels_query.   #}
-            <div id="chat-log"
-                 hx-swap="beforeend scroll:bottom"
-                 sse-swap="chat"
-                 style="border: 1px solid;
-                        overflow: auto;
-                        height: 200px">{% for message in chat_messages %}{{ message }}{% endfor %}</div>
-        </div>
-        <div class="bg-warning-subtle text-warning-emphasis">
-            <small>聊天内容**未加密**！站点管理员可以看到全部内容！！</small>
-        </div>
+        <p class="chat-note">聊天内容未加密，站点管理员可以看到全部内容。</p>
     </div>
 {% endpartialdef chat-html-partial %}

@@ -1,6 +1,6 @@
 /**
  * Bridge Game Real-time UI Controller
- * Handles SSE events and DOM updates for the interactive game interface
+ * Handles SSE events and DOM updates for the interactive game interface.
  */
 
 /**
@@ -14,12 +14,9 @@
  * @param {number} playerId - Player ID for redirects
  */
 export function initPlayerEventStream(playerEventSource, playerId) {
-    let autoScrollTimer;
-
     // Event names come from SSEEventTypes in app/sse_events.py; they must agree.
     playerEventSource.addEventListener('player-hand', function (e) {
         const data = JSON.parse(e.data);
-        console.log("Player event listener saw " + Object.keys(data));
 
         // Handle all fields that might be present in the event
         if ("bidding_box_html" in data) {
@@ -27,7 +24,7 @@ export function initPlayerEventStream(playerEventSource, playerId) {
         }
 
         if ("current_hand_html" in data) {
-            autoScrollTimer = updateCurrentHand(data, autoScrollTimer);
+            updateCurrentHand(data);
         }
 
         if ("show_hint_button" in data) {
@@ -68,10 +65,8 @@ export function initTableEventStream(handEventSource) {
     // Event names come from SSEEventTypes in app/sse_events.py; they must agree.
     handEventSource.addEventListener('table', function (e) {
         const data = JSON.parse(e.data);
-        console.log("Hand event listener saw " + Object.keys(data));
 
-        // Handle all fields that might be present in the event
-        // (multiple fields can be sent in a single SSE message)
+        // Handle all fields that might be present in a single SSE message.
         if ("trick_counts_string" in data) {
             updateTrickCounts(data.trick_counts_string);
         }
@@ -116,8 +111,6 @@ function updateBiddingBox(html, playerId) {
 /**
  * Update player's current hand (cards available to play)
  * @param {Object} data - Event data containing current_hand_html and current_hand_direction
- * @param {number} autoScrollTimer - Timer for auto-scroll behavior
- * @returns {number} New timer ID
  */
 // When we last repainted each direction, by the server's clock.
 //
@@ -129,21 +122,21 @@ function updateBiddingBox(html, playerId) {
 // Events can arrive out of order because two processes publish them: django when a
 // human acts, the bot when it does, and Redis pub/sub promises nothing about ordering
 // between publishers.  send_timestamped_event stamps every one (see hand.py), which is
-// what makes them sortable; until now nothing read that stamp.
+// what makes them sortable.
 const lastPaintedAt = {};
 
-function updateCurrentHand(data, autoScrollTimer) {
-    const { current_hand_html, current_hand_direction, tempo_seconds, time } = data;
+function updateCurrentHand(data) {
+    const { current_hand_html, current_hand_direction, time } = data;
     const container = document.getElementById(current_hand_direction);
 
     if (container === null) {
-        return autoScrollTimer;
+        return;
     }
 
     if (time !== undefined) {
         if (lastPaintedAt[current_hand_direction] > time) {
             console.log(`Ignoring a stale ${current_hand_direction} hand from ${time}`);
-            return autoScrollTimer;
+            return;
         }
         lastPaintedAt[current_hand_direction] = time;
     }
@@ -156,31 +149,6 @@ function updateCurrentHand(data, autoScrollTimer) {
     }
 
     htmx.process(newContainer);
-    return setupAutoScroll(tempo_seconds, autoScrollTimer);
-}
-
-/**
- * Setup auto-scroll to active carousel item after inactivity
- * @param {number} tempoSeconds - Game tempo (time between actions)
- * @param {number} timer - Existing timer to clear
- * @returns {number} New timer ID
- */
-function setupAutoScroll(tempoSeconds, timer) {
-    clearTimeout(timer);
-
-    const newTimer = setTimeout(() => {
-        const activeBit = document.querySelector(".active");
-        if (activeBit !== null) {
-            activeBit.scrollIntoView();
-        }
-    }, tempoSeconds * 2000);
-
-    // Cancel auto-scroll on manual scroll
-    document.querySelector("ul.carousel")?.addEventListener("scroll", () => {
-        clearTimeout(newTimer);
-    });
-
-    return newTimer;
 }
 
 /**
@@ -195,14 +163,13 @@ function updateTrickCounts(trickCountsText) {
 }
 
 /**
- * Update current trick display (3x3 grid)
+ * Update the current-trick display
  * @param {string} html - Rendered trick HTML
  */
 function updateTrickDisplay(html) {
     const container = document.getElementById("_3x3-container");
     if (container) {
         container.innerHTML = html;
-        container.scrollIntoView();
     }
 }
 
@@ -213,27 +180,10 @@ function updateTrickDisplay(html) {
 function updateAuctionHistory(html) {
     const container = document.getElementById("auction");
     if (container) {
-        container.innerHTML = html;
-        container.scrollIntoView();
+        // The fragment carries the same id as the element it replaces, so swap the
+        // element rather than nesting one inside the other.
+        container.outerHTML = html;
     }
-}
-
-/**
- * Initialize carousel prev/next buttons
- */
-export function initCarouselButtons() {
-    const carousel = document.querySelector("ul.carousel");
-    const prevBtn = document.querySelector(".carousel-prev");
-    const nextBtn = document.querySelector(".carousel-next");
-
-    if (!carousel || !prevBtn || !nextBtn) return;
-
-    prevBtn.addEventListener("click", () => {
-        carousel.scrollBy({ left: -carousel.clientWidth, behavior: "smooth" });
-    });
-    nextBtn.addEventListener("click", () => {
-        carousel.scrollBy({ left: carousel.clientWidth, behavior: "smooth" });
-    });
 }
 
 /**
@@ -272,6 +222,7 @@ export function initConfirmClick() {
 export function initErrorToast() {
     htmx.on("htmx:responseError", function(evt) {
         const errorToast = document.getElementById('errorToast');
+        if (!errorToast) return;
         const toastBootstrap = bootstrap.Toast.getOrCreateInstance(errorToast);
         const errorText = document.getElementById('errorText');
 

@@ -2,47 +2,117 @@
 {% load fastdev %}
 {% load static %}
 {% load base_extras %}
+{% load player_extras %}
 {% block title %}
     {{ hand }}
 {% endblock title %}
 {% block sse_channels_query %}hand={{ hand.pk }}{% endblock sse_channels_query %}
+{% block container_class %}game{% endblock container_class %}
 {% block content %}
-    {# from https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_overflow/CSS_carousels#carousel_with_single_pages #}
-    <h3 style="text-align:center">{{ terse_description }}</h3>
-    <div style="display: flex; justify-content: space-between;">
-        <h1>{{ hand.auction.status|zh_status }}</h1>
-        <h1 id="trick-counts-string">{{ trick_counts_string }}</h1>
-    </div>
+    <header class="game-head">
+        <div class="game-meta">
+            <span class="game-board">{{ terse_description }}</span>
+            <span class="game-contract">{{ hand.auction.status|zh_status }}</span>
+        </div>
+        <div class="game-score" id="trick-counts-string">{{ trick_counts_string }}</div>
+        {% if user.player and user.player.current_hand == hand %}
+            <form method="post"
+                  action="{% url 'app:hand-leave' hand.pk %}"
+                  class="game-leave m-0"
+                  onsubmit="return confirm('{% if is_practice %}结束这一局练习吗？{% else %}退出这局会让搭档也离开牌桌，而且这一局按弃权算。确定吗？{% endif %}');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm">
+                    {% if is_practice %}结束练习{% else %}离开牌桌{% endif %}
+                </button>
+            </form>
+        {% endif %}
+    </header>
     {% include "hand-status-banner.html" %}
-    {% if user.player and user.player.current_hand == hand %}
-        <form method="post"
-              action="{% url 'app:hand-leave' hand.pk %}"
-              class="mb-2"
-              onsubmit="return confirm('{% if is_practice %}结束这一局练习吗？{% else %}退出这局会让搭档也离开牌桌，而且这一局按弃权算。确定吗？{% endif %}');">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-sm btn-outline-danger">
-                {% if is_practice %}结束练习{% else %}离开牌桌{% endif %}
-            </button>
-        </form>
-    {% endif %}
-    <div class="toast-container">
+
+    <div class="game-body">
+        <div class="game-main">
+            <div class="bridge-table">
+                <div class="seat seat--north">
+                    <div class="seat-plate{% if active_seat == 'North' %} is-turn{% endif %}">
+                        <span class="dir">北</span>
+                        {{ card_display.North.player|player_link }}
+                        {% if dummy_player.seat.name == "North" %}<span class="role">明手</span>{% endif %}
+                    </div>
+                    {% if viewers_seat.name != "North" %}
+                        {% include "hand-div.html" with hidden=True card_backs=card_display.North.card_backs id="table-North" class="hand hand--seat" %}
+                    {% endif %}
+                </div>
+                <div class="seat seat--west">
+                    <div class="seat-plate{% if active_seat == 'West' %} is-turn{% endif %}">
+                        <span class="dir">西</span>
+                        {{ card_display.West.player|player_link }}
+                        {% if dummy_player.seat.name == "West" %}<span class="role">明手</span>{% endif %}
+                    </div>
+                    {% if viewers_seat.name != "West" %}
+                        {% include "hand-div.html" with hidden=True card_backs=card_display.West.card_backs id="table-West" class="hand hand--seat" %}
+                    {% endif %}
+                </div>
+                <div class="table-center">
+                    <div id="_3x3-container">{% include "3x3-trick-display.html" %}</div>
+                </div>
+                <div class="seat seat--east">
+                    <div class="seat-plate{% if active_seat == 'East' %} is-turn{% endif %}">
+                        <span class="dir">东</span>
+                        {{ card_display.East.player|player_link }}
+                        {% if dummy_player.seat.name == "East" %}<span class="role">明手</span>{% endif %}
+                    </div>
+                    {% if viewers_seat.name != "East" %}
+                        {% include "hand-div.html" with hidden=True card_backs=card_display.East.card_backs id="table-East" class="hand hand--seat" %}
+                    {% endif %}
+                </div>
+                <div class="seat seat--south">
+                    <div class="seat-plate{% if active_seat == 'South' %} is-turn{% endif %}">
+                        <span class="dir">南</span>
+                        {{ card_display.South.player|player_link }}
+                        {% if dummy_player.seat.name == "South" %}<span class="role">明手</span>{% endif %}
+                    </div>
+                    {% if viewers_seat.name != "South" %}
+                        {% include "hand-div.html" with hidden=True card_backs=card_display.South.card_backs id="table-South" class="hand hand--seat" %}
+                    {% endif %}
+                </div>
+            </div>
+
+            <section class="my-area">
+                {% ifexists card_display.dummy_hand %}
+                    <div class="dummy-hand">
+                        <div class="my-hand-head">
+                            <span class="my-hand-title">明手</span>
+                            <span class="my-hand-seat">{{ dummy_player.name }} · 由你代打</span>
+                        </div>
+                        {% include "hand-div.html" with cards=card_display.dummy_hand.cards card_backs=card_display.dummy_hand.card_backs hidden=card_display.dummy_hand.hidden id=dummy_player.seat.name class="hand" %}
+                    </div>
+                {% endifexists %}
+                <div class="my-hand">
+                    <div class="my-hand-head">
+                        <span class="my-hand-title">你的手牌</span>
+                        <span class="my-hand-seat">{{ viewers_seat|zh_seat }}家</span>
+                    </div>
+                    {% ifexists card_display.current_player %}
+                        {% include "hand-div.html" with cards=card_display.current_player.cards id=viewers_seat.name hidden=False class="hand" %}
+                    {% endifexists %}
+                </div>
+            </section>
+        </div>
+
+        <aside class="game-side">
+            {% include "auction.html" %}
+            <div id="toast-and-bidding-box" class="bidding-zone">{% include "bidding-box.html" %}</div>
+        </aside>
+    </div>
+
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
         <div id="errorToast"
              class="toast"
              role="alert"
              aria-live="assertive"
              aria-atomic="true">
             <div class="toast-header">
-                <svg class="bd-placeholder-img rounded me-2"
-                     width="20"
-                     height="20"
-                     xmlns="http://www.w3.org/2000/svg"
-                     aria-hidden="true"
-                     preserveAspectRatio="xMidYMid slice"
-                     focusable="false">
-                    <rect width="100%" height="100%" fill="#007aff"></rect>
-                </svg>
                 <strong class="me-auto">出错了</strong>
-                <small>出了点问题</small>
                 <button type="button"
                         class="btn-close"
                         data-bs-dismiss="toast"
@@ -51,15 +121,10 @@
             <div class="toast-body" id="errorText">操作没成功，请重试。</div>
         </div>
     </div>
-    {% if hand.auction.found_contract %}
-        {% include "carousel_style_play.html" with id=viewers_seat.name %}
-    {% else %}
-        {% include "carousel_style_auction.html" with id=viewers_seat.name %}
-    {% endif %}
 {% endblock content %}
 {% block scripts %}
     <script type="module">
-        import { initPlayerEventStream, initTableEventStream, initErrorToast, initCarouselButtons, initConfirmClick } from "{% static 'app/bridge-game.js' %}";
+        import { initPlayerEventStream, initTableEventStream, initErrorToast, initConfirmClick } from "{% static 'app/bridge-game.js' %}";
 
         {# Both ride the page's single connection, opened in base.html. #}
         {% if user.is_authenticated %}
@@ -68,6 +133,5 @@
         {% endif %}
         initErrorToast();
         initConfirmClick();
-        initCarouselButtons();
     </script>
 {% endblock scripts %}

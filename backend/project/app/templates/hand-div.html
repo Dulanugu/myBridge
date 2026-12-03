@@ -1,45 +1,20 @@
 {% load fastdev %}
-<div id="{{ id }}" {% if id == active_seat %}class="active"{% endif %}>
-    <div id="toast-one-hand">
-        <div class="toast-container">
-            <div id="errorToast"
-                 class="toast"
-                 role="alert"
-                 aria-live="assertive"
-                 aria-atomic="true">
-                <div class="toast-header">
-                    <svg class="bd-placeholder-img rounded me-2"
-                         width="20"
-                         height="20"
-                         xmlns="http://www.w3.org/2000/svg"
-                         aria-hidden="true"
-                         preserveAspectRatio="xMidYMid slice"
-                         focusable="false">
-                        <rect width="100%" height="100%" fill="#007aff"></rect>
-                    </svg>
-                    <strong class="me-auto">出错了</strong>
-                    <small>出了点问题</small>
-                    <button type="button"
-                            class="btn-close"
-                            data-bs-dismiss="toast"
-                            aria-label="关闭"></button>
-                </div>
-                <div class="toast-body" id="errorText">操作没成功，请重试。</div>
-            </div>
+{# One seat's cards.  The view pushes a fresh copy of this over SSE, addressed by the #}
+{# element id, so the id must stay on the outermost element and the markup must not #}
+{# depend on anything outside it.  Layout (fan spacing, card size) is keyed off the  #}
+{# surrounding .my-hand / .dummy-hand, because the pushed copy carries no page class. #}
+<div id="{{ id }}"
+     class="hand {{ class }}{% if id == active_seat %} is-active{% endif %}{% if hidden %} hand--hidden{% endif %}">
+    {% if hidden %}
+        <div class="card-backs" aria-label="这一家还剩 {{ card_backs|length }} 张牌">
+            {% for i in card_backs %}<span class="card-back"></span>{% endfor %}
         </div>
-        <div class="{{ class }}">
-            <div class="spades">
-                {% for c in cards.Spades %}<div>{{ c }}</div>{% endfor %}
-            </div>
-            <div class="hearts">
-                {% for c in cards.Hearts %}<div>{{ c }}</div>{% endfor %}
-            </div>
-            <div class="diamonds">
-                {% for c in cards.Diamonds %}<div>{{ c }}</div>{% endfor %}
-            </div>
-            <div class="clubs">
-                {% for c in cards.Clubs %}<div>{{ c }}</div>{% endfor %}
-            </div>
+    {% else %}
+        <div class="hand-fan">
+            <div class="suit-group" data-suit="spades">{% for c in cards.Spades %}{{ c }}{% endfor %}</div>
+            <div class="suit-group" data-suit="hearts">{% for c in cards.Hearts %}{{ c }}{% endfor %}</div>
+            <div class="suit-group" data-suit="diamonds">{% for c in cards.Diamonds %}{{ c }}{% endfor %}</div>
+            <div class="suit-group" data-suit="clubs">{% for c in cards.Clubs %}{{ c }}{% endfor %}</div>
         </div>
-    </div>
+    {% endif %}
 </div>

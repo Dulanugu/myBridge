@@ -1,33 +1,33 @@
-{% load fastdev %}
-{% load player_extras %}
-<div id="four-hands">
-    <div class="northsouth">
-        <div></div>
-        {# North at the top as per the Bridge Writing Style Guide #}
-        {# https://www.w3schools.com/css/css3_flexbox_container.asp #}
-        <div>
-            {{ card_display.North.player|player_display_name }}:
-            {% include "hand-div.html" with cards=card_display.North.cards id="north" %}
+{% load fastdev player_extras %}
+{# 复盘用的四手牌：按真实的牌桌方位摆开。 #}
+<div id="four-hands" class="bridge-table bridge-table--review">
+    <div class="seat seat--north">
+        <div class="seat-plate">
+            <span class="dir">北</span> {{ card_display.North.player|player_link }}
         </div>
-        <div></div>
+        {% include "hand-div.html" with cards=card_display.North.cards card_backs=card_display.North.card_backs hidden=card_display.North.hidden id="North" class="hand hand--seat" %}
     </div>
-    <div class="eastwest">
-        <div>
-            {{ card_display.West.player|player_display_name }}:
-            {% include "hand-div.html" with cards=card_display.West.cards id="west" %}
+    <div class="seat seat--west">
+        <div class="seat-plate">
+            <span class="dir">西</span> {{ card_display.West.player|player_link }}
         </div>
-        <div></div>
-        <div>
-            {{ card_display.East.player|player_display_name }}:
-            {% include "hand-div.html" with cards=card_display.East.cards id="east" %}
+        {% include "hand-div.html" with cards=card_display.West.cards card_backs=card_display.West.card_backs hidden=card_display.West.hidden id="West" class="hand hand--seat" %}
+    </div>
+    <div class="table-center">
+        <div class="review-center">
+            {% if score %}<div class="review-score">{{ score }}</div>{% endif %}
         </div>
     </div>
-    <div class="northsouth">
-        <div></div>
-        <div>
-            {{ card_display.South.player|player_display_name }}:
-            {% include "hand-div.html" with cards=card_display.South.cards id="south" %}
+    <div class="seat seat--east">
+        <div class="seat-plate">
+            <span class="dir">东</span> {{ card_display.East.player|player_link }}
         </div>
-        <div></div>
+        {% include "hand-div.html" with cards=card_display.East.cards card_backs=card_display.East.card_backs hidden=card_display.East.hidden id="East" class="hand hand--seat" %}
+    </div>
+    <div class="seat seat--south">
+        <div class="seat-plate">
+            <span class="dir">南</span> {{ card_display.South.player|player_link }}
+        </div>
+        {% include "hand-div.html" with cards=card_display.South.cards card_backs=card_display.South.card_backs hidden=card_display.South.hidden id="South" class="hand hand--seat" %}
     </div>
 </div>
