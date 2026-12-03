@@ -9,7 +9,7 @@ from bridge.seat import Seat
 
 from .models import Hand
 from .testutils import set_auction_to
-from .views.hand import _hand_HTML_for_seat
+from .views.hand import SUIT_SYMBOL_BY_NAME, _hand_HTML_for_seat, _rank_label
 
 
 def test_table_display_skeleton(usual_setup: Hand) -> None:
@@ -168,7 +168,11 @@ def test_pushed_seat_html_hides_cards_from_everyone_but_their_owner(usual_setup:
     h = usual_setup
     north = h.players_by_direction_letter["N"]
     east = h.players_by_direction_letter["E"]
-    one_of_norths_cards = str(h.board.cards_for_direction_letter("N")[0])
+    one_of_norths_cards = h.board.cards_for_direction_letter("N")[0]
+    visible_face = (
+        f'<span class="pcard-rank">{_rank_label(one_of_norths_cards)}</span>'
+        f'<span class="pcard-suit">{SUIT_SYMBOL_BY_NAME[one_of_norths_cards.suit.name()]}</span>'
+    )
 
     for viewer, expected_to_see in ((north, True), (east, False)):
         html = _hand_HTML_for_seat(
@@ -177,8 +181,9 @@ def test_pushed_seat_html_hides_cards_from_everyone_but_their_owner(usual_setup:
             viewer=viewer,
             viewer_may_control_this_seat=False,
         )
-        assert (one_of_norths_cards in html) == expected_to_see, f"{viewer} saw the wrong thing"
-        assert ("13 cards" in html) != expected_to_see
+        assert (visible_face in html) == expected_to_see, f"{viewer} saw the wrong thing"
+        # Hidden hands render face-down card backs, not the old "13 cards" text.
+        assert ("card-back" in html) != expected_to_see
 
 
 def test_rejects_calls_after_auction_is_settled(usual_setup: Hand) -> None:

@@ -101,11 +101,14 @@ def _result_text(hand: Hand) -> tuple[str, str, str]:
         return "", "", ""
 
     score = xscript.final_score()
+    if score is None:
+        # 还没打完：定约已经叫出来了，但结果未知。PBN 允许 Result 为空。
+        return contract.bid.serialize(), "", declarer.seat.value
     if score == 0:
         return "", "0", declarer.seat.value
 
     tricks = score.north_south_tricks if declarer.seat.value in "NS" else score.east_west_tricks
-    return str(contract.bid), str(tricks), declarer.seat.value
+    return contract.bid.serialize(), str(tricks), declarer.seat.value
 
 
 def pbn_for_hand(hand: Hand) -> str:

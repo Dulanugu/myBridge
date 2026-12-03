@@ -11,7 +11,7 @@ from django.urls import reverse
 import app.pbn
 import app.rules
 from app.models import Board, DirectorAction, Hand, Player, Tournament
-from app.testutils import create_a_tournament
+from app.testutils import create_a_tournament, set_auction_to
 
 _SUITS = ("♠", "♥", "♦", "♣")
 _RANKS_HIGH_TO_LOW = "AKQJT98765432"
@@ -134,6 +134,35 @@ def test_import_creates_numbered_boards(db: None) -> None:
 
 
 @pytest.mark.django_db
+def test_exporting_an_unfinished_hand_keeps_the_contract_without_a_result(
+    usual_setup: Hand,
+) -> None:
+    """叫出定约但还没打完的牌局也能导出；Result 留空，而不是 500。"""
+    hand = set_auction_to(app.rules.Bid.deserialize("1N"), usual_setup)
+    assert not hand.is_complete
+
+    text = app.pbn.pbn_for_hand(hand)
+
+    assert '[Contract "1N"]' in text
+    assert '[Result ""]' in text
+    assert '[Declarer "' in text
+
+    parsed = app.pbn.parse_pbn(text)
+    assert len(parsed) == 1
+
+
+@pytest.mark.django_db
+def test_a_hand_pbn_download_works_before_the_hand_is_complete(usual_setup: Hand) -> None:
+    hand = set_auction_to(app.rules.Bid.deserialize("1N"), usual_setup)
+
+    c = Client()
+    c.force_login(hand.North.user)
+    response = c.get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
+
+    assert response.status_code == 200
+    assert '[Contract "1N"]' in response.content.decode()
+
+
 def test_a_hand_pbn_download_respects_who_may_see_it(usual_setup: Hand) -> None:
     hand = usual_setup
     c = Client()

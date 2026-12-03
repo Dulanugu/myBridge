@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{# 大厅是给眼睛看的，没有任何东西会自己变，所以不占 SSE 连接。 #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% block title %}
+    大厅
+{% endblock title %}
+{% block content %}
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">大厅</h1>
+            <p class="page-sub">和同事凑两对，开个房间；或者报名公开比赛。</p>
+        </div>
+        {% if has_player %}
+            <div class="d-flex gap-2 flex-wrap align-items-center">
+                <form method="post" action="{% url 'app:room-create' %}" class="m-0">
+                    {% csrf_token %}
+                    <button class="btn btn-primary" type="submit">创建房间</button>
+                </form>
+                <form method="post" action="{% url 'app:room-join' %}" class="d-flex gap-2 m-0">
+                    {% csrf_token %}
+                    <input class="form-control"
+                           name="code"
+                           placeholder="房间号"
+                           maxlength="12"
+                           style="max-width: 9rem" />
+                    <button class="btn btn-outline-primary" type="submit">加入</button>
+                </form>
+            </div>
+        {% endif %}
+    </header>
+
+    {% if not has_player %}
+        <div class="panel">
+            <p class="page-sub mb-0">登录并注册牌手账号后，才能开房间或报名比赛。</p>
+        </div>
+    {% endif %}
+
+    <section class="panel">
+        <div class="panel-title">我的房间</div>
+        {% if my_rooms %}
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col">房间号</th>
+                            <th scope="col">状态</th>
+                            <th scope="col"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for room in my_rooms %}
+                            <tr>
+                                <td><span class="pill">{{ room.join_code }}</span></td>
+                                <td>{% if room.hands.exists %}已开赛{% else %}等人齐{% endif %}</td>
+                                <td><a href="{% url 'app:room' code=room.join_code %}">进入房间</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="page-sub mb-0">还没有房间。点右上角「创建房间」，把房间号发给同事。</p>
+        {% endif %}
+    </section>
+
+    <section class="panel">
+        <div class="panel-title">公开比赛</div>
+        {% if open_tournaments %}
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col">比赛</th>
+                            <th scope="col">已报名</th>
+                            <th scope="col">报名截止</th>
+                            <th scope="col"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tournament in open_tournaments %}
+                            <tr>
+                                <td>第 {{ tournament.display_number }} 场</td>
+                                <td>{{ tournament.signup_count }} 人</td>
+                                <td>{{ tournament.signup_deadline }}</td>
+                                <td><a href="{% url 'app:tournament' pk=tournament.pk %}">进入</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="page-sub mb-0">现在没有开放报名的比赛。到「比赛」页可以新建一场。</p>
+        {% endif %}
+    </section>
+
+    <section class="panel">
+        <div class="panel-title">正在进行的牌桌</div>
+        {% if hands_in_progress %}
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col">比赛</th>
+                            <th scope="col">牌副</th>
+                            <th scope="col">牌桌</th>
+                            <th scope="col"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for hand in hands_in_progress %}
+                            <tr>
+                                <td>第 {{ hand.board.tournament.display_number }} 场</td>
+                                <td>第 {{ hand.board.display_number }} 副</td>
+                                <td>{{ hand.table_display_number }}</td>
+                                <td><a href="{% url 'app:hand-dispatch' pk=hand.pk %}">看看</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="page-sub mb-0">现在没有正在进行的牌桌。</p>
+        {% endif %}
+    </section>
+{% endblock content %}
