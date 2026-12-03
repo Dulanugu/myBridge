@@ -205,7 +205,7 @@ def get_hand_summary(
         if (direction := hand.direction_letters_by_player.get(as_viewed_by)) is not None:
             my_seat_letter = direction
 
-    fs = hand.get_xscript().final_score()
+    fs = hand.final_score()
 
     if fs is None:
         trick_summary = (

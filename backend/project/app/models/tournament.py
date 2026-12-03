@@ -439,7 +439,7 @@ class Tournament(models.Model):
                 ns_id=(h.North, h.South),
                 ew_id=(h.East, h.West),
                 board_id=h.board.pk,
-                **consistent_score(h.get_xscript().final_score()),
+                **consistent_score(h.final_score()),
             )
             for h in complete_hands
             if h.pk not in director_adjustments

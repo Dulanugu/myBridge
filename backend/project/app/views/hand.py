@@ -24,6 +24,8 @@ from django.views.decorators.http import require_http_methods
 from django_filters import FilterSet
 from django_filters.views import FilterView
 
+import app.bidding_notes
+import app.dds
 import app.kibitz
 import app.models
 import app.readers
@@ -512,6 +514,56 @@ def bidding_box_buttons(
     return SafeString(f"""{top_button_group}{joined_rows}""")
 
 
+@require_http_methods(["POST"])
+@logged_in_as_player_required()
+def hand_claim_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """庄家声称：剩下的牌里我能拿 N 墩，等防守方确认。"""
+    hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    player = request.user.player
+    assert player is not None
+
+    try:
+        tricks = int(str(request.POST.get("tricks", "")).strip())
+    except ValueError:
+        django_web_messages.error(request, "墩数得是整数。")
+        return redirect("app:hand-dispatch", pk=hand.pk)
+
+    try:
+        hand.claim(player=player, tricks=tricks)
+    except app.models.HandError as e:
+        django_web_messages.error(request, str(e))
+        return redirect("app:hand-dispatch", pk=hand.pk)
+
+    django_web_messages.info(request, f"你声称能拿 {tricks} 墩，等防守方确认。")
+    return redirect("app:hand-dispatch", pk=hand.pk)
+
+
+@require_http_methods(["POST"])
+@logged_in_as_player_required()
+def hand_claim_respond_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """防守方确认或拒绝庄家的声称。"""
+    hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    player = request.user.player
+    assert player is not None
+
+    action = request.POST.get("action")
+    try:
+        if action == "accept":
+            hand.accept_claim(player=player)
+            django_web_messages.success(
+                request, f"你确认了声称：{hand.claimed_tricks} 墩，这一副结束。"
+            )
+        elif action == "reject":
+            hand.reject_claim(player=player)
+            django_web_messages.info(request, "你拒绝了声称，继续打。")
+        else:
+            django_web_messages.error(request, "不认识这个操作。")
+    except app.models.HandError as e:
+        django_web_messages.error(request, str(e))
+
+    return redirect("app:hand-dispatch", pk=hand.pk)
+
+
 def hand_dispatch_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     """Serve one of a hand's two pages, or a 403 saying why not.
 
@@ -583,6 +635,10 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
 
     context = _four_hands_context_for_hand(as_viewed_by=None, hand=hand, as_dealt=True)
 
+    # 打完的牌才做双明手复盘：正在打的牌算出来会泄露“还能拿几墩”。
+    # 键总是存在（django-fastdev 会对缺键报错）。
+    context["dd_table"] = app.dds.analyse_board(hand.board) if hand.is_complete else None
+
     if c is Auction.PassedOut:
         context |= {
             "score": 0,
@@ -590,7 +646,7 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
             "terse_description": _terse_description(hand),
         }
     else:
-        broken_down_score = xscript.final_score()
+        broken_down_score = hand.final_score()
 
         if broken_down_score == 0:
             score_description = "四家不叫"
@@ -632,12 +688,52 @@ def _interactive_view(request: AuthedHttpRequest, hand: app.models.Hand) -> Http
             "is_practice": hand.board.group == app.models.common.PRACTICE_BOARD_GROUP,
         }
         | _auction_context_for_hand(hand)
+        | _claim_context_for_hand(hand=hand, viewer=as_viewed_by)
     )
 
     if as_viewed_by is not None:
         context |= _bidding_box_context_for_hand(as_viewed_by=as_viewed_by, hand=hand)
 
     return TemplateResponse(request, "interactive_hand.html", context=context)
+
+
+def _claim_context_for_hand(
+    *, hand: app.models.Hand, viewer: app.models.Player | None
+) -> dict[str, Any]:
+    """What the claim panel needs: whether you may claim, or must answer one."""
+    # `django-fastdev` raises on missing template variables, so hand back every key
+    # even when claim isn't on the table. The template keys off them either way.
+    context = {
+        "can_claim": False,
+        "can_respond_to_claim": False,
+        "pending_claim_tricks": None,
+        "claim_by_name": "",
+        "remaining_tricks": 0,
+    }
+
+    if viewer is None or hand.is_complete or hand.is_abandoned:
+        return context
+    if hand.declarer is None or hand.model_declarer is None:
+        # 还没叫出定约，没有庄家，也就没有声称。
+        return context
+
+    is_declarer = viewer.pk == hand.model_declarer.pk
+    is_defender = viewer.pk in hand._defender_pks()
+
+    try:
+        remaining_tricks = max(0, (52 - hand.get_xscript().num_plays) // 4)
+    except Exception:
+        remaining_tricks = 0
+
+    return {
+        "can_claim": is_declarer and not hand.has_pending_claim,
+        "can_respond_to_claim": is_defender and hand.has_pending_claim,
+        "pending_claim_tricks": hand.claimed_tricks if hand.has_pending_claim else None,
+        "claim_by_name": (
+            hand.claim_by.name if hand.claim_by_id and hand.has_pending_claim else ""
+        ),
+        "remaining_tricks": remaining_tricks,
+    }
 
 
 def _terse_description(hand: Hand) -> str:

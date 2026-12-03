@@ -21,7 +21,7 @@ from django_extensions.db.models import TimeStampedModel  # type: ignore [import
 from django_prometheus.models import ExportModelOperationsMixin  # type: ignore [import-untyped]
 
 import app.zh
-from app.rules import CBS, Auction, AuctionException, HandTranscript, Seat
+from app.rules import CBS, Auction, AuctionException, BrokenDownScore, HandTranscript, Seat
 from app.rules import Bid as libBid
 from app.rules import Call as libCall
 from app.rules import Card as libCard
@@ -286,6 +286,144 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
     abandoned_because = models.CharField(max_length=200, null=True)
 
     last_action_time = models.DateTimeField(default=timezone.now)
+
+    # ── 声称（claim）───────────────────────────────────────────────────────────
+    # 庄家说“剩下的我全拿 N 墩”，防守方点确认后这一副就直接结算，不再一张张出。
+    claim_by = models.ForeignKey["Player"](
+        "Player",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="claims_made",
+        db_comment="The declarer who offered the claim; NULL when none is pending",
+    )
+    claimed_tricks = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        db_comment="Tricks the declarer claims to take, out of 13",
+    )
+    claim_accepted_by = models.ForeignKey["Player"](
+        "Player",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="claims_accepted",
+        db_comment="A defender who accepted the claim",
+    )
+    claim_accepted_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def has_pending_claim(self) -> bool:
+        return self.claim_by_id is not None and self.claim_accepted_at is None
+
+    @property
+    def is_claimed(self) -> bool:
+        return self.claim_accepted_at is not None
+
+    def claim(self, *, player: Player, tricks: int) -> None:
+        """Declarer offers to take `tricks`. Defenders still have to accept."""
+        if self.declarer is None:
+            raise HandError("还没叫出定约，不能声称。")
+        if player != self.model_declarer:
+            raise HandError("只有庄家可以声称。")
+        if self.is_complete or self.is_abandoned:
+            raise HandError("这一副已经结束了。")
+        if not 0 <= tricks <= 13:
+            raise HandError("墩数得在 0 到 13 之间。")
+
+        self.claim_by = player
+        self.claimed_tricks = tricks
+        self.claim_accepted_by = None
+        self.claim_accepted_at = None
+        self.save(
+            update_fields=[
+                "claim_by",
+                "claimed_tricks",
+                "claim_accepted_by",
+                "claim_accepted_at",
+            ]
+        )
+
+    def _defender_pks(self) -> set[int]:
+        """The two defenders: everybody seated except the declarer and the dummy.
+
+        Empty until the auction settles, because there is no declarer before then.
+        """
+        declarer = self.model_declarer
+        if declarer is None:
+            return set()
+
+        excluded = {declarer.pk}
+        dummy = self.model_dummy
+        if dummy is not None:
+            excluded.add(dummy.pk)
+        return {p.pk for p in self.players()} - excluded
+
+    def accept_claim(self, *, player: Player) -> None:
+        """A defender agrees. The hand is over, with the claimed number of tricks."""
+        if not self.has_pending_claim:
+            raise HandError("现在没有待确认的声称。")
+        if player.pk not in self._defender_pks():
+            raise HandError("只有防守方可以确认声称。")
+
+        self.claim_accepted_by = player
+        self.claim_accepted_at = timezone.now()
+        self.is_complete = True
+        self.save(update_fields=["claim_accepted_by", "claim_accepted_at", "is_complete"])
+
+    def reject_claim(self, *, player: Player) -> None:
+        if not self.has_pending_claim:
+            raise HandError("现在没有待确认的声称。")
+        if player.pk not in self._defender_pks():
+            raise HandError("只有防守方可以拒绝声称。")
+        self.claim_by = None
+        self.claimed_tricks = None
+        self.save(update_fields=["claim_by", "claimed_tricks"])
+
+    def claimed_score(self) -> BrokenDownScore | None:
+        """What the hand is worth once a claim is accepted, or None if it isn't."""
+        if not self.is_claimed or self.claimed_tricks is None:
+            return None
+
+        contract = self.get_xscript().auction.status
+        declarer = getattr(contract, "declarer", None)
+        if declarer is None:
+            return None
+
+        declarer_is_ns = declarer.seat.value in ("N", "S")
+        decl_tricks = self.claimed_tricks
+        ns_tricks, ew_tricks = (decl_tricks, 13 - decl_tricks) if declarer_is_ns else (
+            13 - decl_tricks,
+            decl_tricks,
+        )
+
+        score = BrokenDownScore(
+            declarer_vuln=(
+                self.board.ns_vulnerable if declarer_is_ns else self.board.ew_vulnerable
+            ),
+            declarer_tricks=decl_tricks,
+            contract=contract,
+        )
+        score.north_south_tricks = ns_tricks
+        score.east_west_tricks = ew_tricks
+        if declarer_is_ns:
+            if score.total < 0:
+                score.east_west_points, score.north_south_points = -score.total, 0
+            else:
+                score.east_west_points, score.north_south_points = 0, score.total
+        else:
+            if score.total < 0:
+                score.east_west_points, score.north_south_points = 0, -score.total
+            else:
+                score.east_west_points, score.north_south_points = score.total, 0
+        return score
+
+    def final_score(self) -> BrokenDownScore | None | int:
+        """The score to use for this hand: a claimed result if there is one."""
+        claimed = self.claimed_score()
+        if claimed is not None:
+            return claimed
+        return self.get_xscript().final_score()
 
     def _clear_bot_flags(self) -> None:
         p: Player
@@ -863,7 +1001,7 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
         return self.play_set.order_by("id")
 
     def _score_by_player(self, *, player: Player) -> int:
-        fs = self.get_xscript().final_score()
+        fs = self.final_score()
         assert fs is not None
 
         if fs == 0:

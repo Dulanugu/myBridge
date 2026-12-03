@@ -83,6 +83,40 @@
             </table>
         </div>
     </section>
+
+    {% if dd_table %}
+        <section class="panel review-tricks">
+            <div class="panel-title">双明手复盘</div>
+            <p class="page-sub">
+                理论上（四家都打得最好）南北方最多 {{ dd_table.best_for_ns }} 墩，东西方最多 {{ dd_table.best_for_ew }} 墩。
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col">将牌</th>
+                            <th scope="col">北</th>
+                            <th scope="col">东</th>
+                            <th scope="col">南</th>
+                            <th scope="col">西</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dd_table.rows %}
+                            <tr>
+                                <th>{{ row.denomination }}</th>
+                                <td>{{ row.north }}</td>
+                                <td>{{ row.east }}</td>
+                                <td>{{ row.south }}</td>
+                                <td>{{ row.west }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="page-sub mb-0">数字是“最多能拿几墩”；和实际结果对比，就能看出哪一副打亏了。</p>
+        </section>
+    {% endif %}
 {% endblock content %}
 {% block scripts %}
     {# Rides the page's single connection, opened in base.html -- which a finished hand #}

@@ -1,0 +1,51 @@
+{# 声称：庄家提出“剩下的我拿 N 墩”，防守方确认或拒绝。 #}
+{% if can_respond_to_claim %}
+    <div class="panel claim-panel">
+        <div class="panel-title">庄家声称</div>
+        <p class="page-sub">
+            {{ claim_by_name }} 声称还能拿 {{ pending_claim_tricks }} 墩。同意就直接结算这一副；不同意就继续打。
+        </p>
+        <div class="d-flex gap-2 flex-wrap">
+            <form method="post"
+                  action="{% url 'app:hand-claim-respond' pk=hand.pk %}"
+                  class="m-0">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="accept" />
+                <button class="btn btn-primary" type="submit">同意</button>
+            </form>
+            <form method="post"
+                  action="{% url 'app:hand-claim-respond' pk=hand.pk %}"
+                  class="m-0">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reject" />
+                <button class="btn btn-outline-secondary" type="submit">不同意，继续打</button>
+            </form>
+        </div>
+    </div>
+{% elif pending_claim_tricks is not None %}
+    <div class="panel claim-panel">
+        <div class="panel-title">等你确认</div>
+        <p class="page-sub mb-0">你声称还能拿 {{ pending_claim_tricks }} 墩，等防守方确认。</p>
+    </div>
+{% elif can_claim %}
+    <div class="panel claim-panel">
+        <div class="panel-title">声称</div>
+        <p class="page-sub">
+            还剩 {{ remaining_tricks }} 墩。如果剩下的牌你都能把握住，可以直接说出能拿几墩，双方同意就结算。
+        </p>
+        <form method="post"
+              action="{% url 'app:hand-claim' pk=hand.pk %}"
+              class="d-flex gap-2 align-items-center flex-wrap">
+            {% csrf_token %}
+            <input class="form-control form-control-sm"
+                   type="number"
+                   min="0"
+                   max="13"
+                   name="tricks"
+                   aria-label="声称能拿的墩数"
+                   value="{{ remaining_tricks }}"
+                   style="width: 5rem" />
+            <button class="btn btn-sm btn-outline-primary" type="submit">我要声称</button>
+        </form>
+    </div>
+{% endif %}

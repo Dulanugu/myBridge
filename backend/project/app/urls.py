@@ -15,10 +15,13 @@ from .views.board import (
     BoardListView,
     board_archive_view,
 )
+from .views.chat_api import lobby_messages_view, player_messages_view
 from .views.feeds import CompletedTournamentsFeed
 from .views.hand import (
     HandListView,
     HandsByTableAndBoardGroupView,
+    hand_claim_respond_view,
+    hand_claim_view,
     hand_dispatch_view,
     hand_leave_view,
     hand_serialized_view,
@@ -67,6 +70,8 @@ urlpatterns = [
     ),
     path("hand/<int:pk>/", hand_dispatch_view, name="hand-dispatch"),
     path("hand/<int:pk>/leave/", hand_leave_view, name="hand-leave"),
+    path("hand/<int:pk>/claim/", hand_claim_view, name="hand-claim"),
+    path("hand/<int:pk>/claim/respond/", hand_claim_respond_view, name="hand-claim-respond"),
     path("hand/<int:pk>/pbn/", hand_pbn_view, name="hand-pbn"),
     path(
         "hand/<int:pk>/updates/<int:calls>/<int:plays>/",
@@ -119,6 +124,8 @@ urlpatterns = [
         player.send_player_message,
         name="send_player_message",
     ),
+    path("chat/lobby/", lobby_messages_view, name="chat-api-lobby"),
+    path("chat/player/<int:pk>/", player_messages_view, name="chat-api-player"),
     path("signup/", signup_view, name="signup"),
     path("tournaments.rss/", CompletedTournamentsFeed(), name="tournaments-rss"),
     path("tournament/", tournament_list_view, name="tournament-list"),
