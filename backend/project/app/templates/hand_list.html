@@ -8,26 +8,37 @@
 {% load player_extras %}
 {% load render_table from django_tables2 %}
 {% block title %}
-    牌局 {{ table.page.start_index }}–{{ table.page.end_index }}，共 {{ object_list | length }} 副
+    牌局 {{ table.page.start_index }}–{{ table.page.end_index }}，共 {{ table.paginator.count }} 局
 {% endblock title %}
 {% block content %}
     <header class="page-head">
         <div>
             <h1 class="page-title">牌局</h1>
-            <p class="page-sub">第 {{ table.page.start_index }}–{{ table.page.end_index }} 副，共 {{ object_list|length }} 副</p>
+            <p class="page-sub">第 {{ table.page.start_index }}–{{ table.page.end_index }} 局，共 {{ table.paginator.count }} 局</p>
         </div>
-        {% if filter %}
-            <div class="dropdown">
-                <button class="btn btn-sm btn-outline-secondary dropdown-toggle"
-                        type="button"
-                        id="dropdownMenuButton1"
-                        data-bs-toggle="dropdown"
-                        aria-expanded="false">按比赛筛选</button>
-                <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton1">
-                    {% for li in dropdown_list_items %}{{ li }}{% endfor %}
-                </ul>
-            </div>
-        {% endif %}
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <a class="btn btn-sm {% if state_filter == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+               href="{% querystring state=None %}"
+               title="不筛状态，进行中和已结束都看">全部</a>
+            <a class="btn btn-sm {% if state_filter == 'live' %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+               href="{% querystring state='live' %}"
+               title="只看还没打完的">进行中</a>
+            <a class="btn btn-sm {% if state_filter == 'done' %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+               href="{% querystring state='done' %}"
+               title="已完成和已作废的">已结束</a>
+            {% if filter %}
+                <div class="dropdown ms-1">
+                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                            type="button"
+                            id="dropdownMenuButton1"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false">按比赛筛选</button>
+                    <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton1">
+                        {% for li in dropdown_list_items %}{{ li }}{% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+        </div>
     </header>
     <div class="panel">
         {% block hand_list %}

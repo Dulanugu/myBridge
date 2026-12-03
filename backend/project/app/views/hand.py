@@ -8,6 +8,7 @@ import django_tables2 as tables
 from django.conf import settings
 from django.contrib import messages as django_web_messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.db.models.query import QuerySet
 from django.http import (
     HttpRequest,
@@ -737,10 +738,15 @@ class HandListView(tables.SingleTableMixin, FilterView):
     filterset_class = HandFilter
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        # Work out the active chip here rather than in the template: a missing query
+        # parameter is truthy inside fastdev's `{% if %}`, so `{% if not request.GET.x %}`
+        # does not mean "not set".
+        state = self.request.GET.get("state")
         return super().get_context_data(**kwargs) | {
             "dropdown_list_items": make_tournament_filter_dropdown_list_items(
                 self.request, "board__tournament__display_number"
-            )
+            ),
+            "state_filter": state if state in {"live", "done"} else "all",
         }
 
     def get_queryset(self) -> QuerySet:
@@ -752,6 +758,15 @@ class HandListView(tables.SingleTableMixin, FilterView):
         ).order_by("-board_id")
         if played_by is not None:
             qs = qs.filter(app.models.Hand.has_player(played_by))
+
+        # The list holds hands in every state, so let the viewer narrow it without
+        # pretending "记录" means "finished".
+        match self.request.GET.get("state"):
+            case "live":
+                qs = qs.filter(is_complete=False, abandoned_because__isnull=True)
+            case "done":
+                qs = qs.filter(Q(is_complete=True) | Q(abandoned_because__isnull=False))
+
         return qs
 
 

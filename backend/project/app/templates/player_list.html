@@ -15,7 +15,10 @@
             <h1 class="page-title">{{ title|default:"牌手" }}</h1>
             <p class="page-sub">第 {{ table.page.start_index }}–{{ table.page.end_index }} 位，共 {{ table.paginator.count }} 位</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <a class="btn btn-sm {% if request.GET.seated == 'False' %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+               href="{% if request.GET.seated == 'False' %}{% querystring seated=None %}{% else %}{% querystring seated='False' %}{% endif %}"
+               title="只显示当前没坐在牌桌上的牌手">只看空闲</a>
             {% if filter %}
                 <div class="dropdown">
                     <button class="btn btn-sm btn-outline-secondary dropdown-toggle"
