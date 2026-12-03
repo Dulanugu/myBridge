@@ -54,35 +54,37 @@
     {% endif %}
 
     <section class="panel">
-        <div class="panel-title">人（{{ humans }} 人，{{ pairs|length }} / {{ capacity }} 对）</div>
-        {% if pairs %}
-            <div class="table-responsive">
-                <table class="table table-sm">
-                    <thead>
-                        <tr>
-                            <th scope="col">一位</th>
-                            <th scope="col">一位</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for pair in pairs %}
-                            <tr>
-                                <td>
-                                    {{ pair.player.name }}
-                                    {% if pair.player.synthetic %}<span class="pill pill--muted">电脑</span>{% endif %}
-                                </td>
-                                <td>
-                                    {{ pair.partner.name }}
-                                    {% if pair.partner.synthetic %}<span class="pill pill--muted">电脑</span>{% endif %}
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        {% else %}
-            <p class="page-sub mb-0">还没有人。把房间号发出去吧。</p>
-        {% endif %}
+        <div class="panel-title">
+            人员
+            <span class="room-count">{{ total_players }} / {{ capacity|add:capacity }} 人 · {{ pairs|length }} / {{ capacity }} 对</span>
+        </div>
+        <div class="room-pairs">
+            {% for pair in pair_slots %}
+                <div class="room-pair{% if not pair %} room-pair--empty{% endif %}">
+                    <div class="room-pair-head">
+                        <span>第 {{ forloop.counter }} 对</span>
+                        {% if pair %}
+                            {% if forloop.counter0 == viewer_pair_index %}
+                                <span class="pill">你在这对</span>
+                            {% else %}
+                                <span class="pill pill--muted">已到</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="pill pill--muted">空位</span>
+                        {% endif %}
+                    </div>
+                    <div class="room-pair-names">
+                        {% if pair %}
+                            <span class="room-seat-name">{{ pair.player.name }}{% if pair.player.synthetic %}<em class="room-bot">电脑</em>{% endif %}</span>
+                            <span class="room-pair-amp" title="搭档">&amp;</span>
+                            <span class="room-seat-name">{{ pair.partner.name }}{% if pair.partner.synthetic %}<em class="room-bot">电脑</em>{% endif %}</span>
+                        {% else %}
+                            <span class="room-empty">等一对牌手加入</span>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
     </section>
 
     <section class="panel">

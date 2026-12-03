@@ -4,119 +4,161 @@
 {% endblock title %}
 {% block sse_connection %}
 {% endblock sse_connection %}
+{% block container_class %}page page--narrow{% endblock container_class %}
 {% block content %}
-    <div class="container" style="max-width: 860px;">
-        <h2 class="mb-4">桥牌怎么玩</h2>
-        <p class="lead">
-            桥牌是 4 个人、2 对搭档，用一副 52 张牌打的牌戏。一副牌分两步：<strong>先叫牌</strong>（商量这手牌谁来打、打什么），<strong>再打牌</strong>（13 墩里谁赢得多）。下面从零讲起，看完就能上桌。
-        </p>
+    <article class="guide">
+        <header class="guide-head">
+            <span class="pill">新手指南</span>
+            <h1 class="page-title mt-2">桥牌怎么玩</h1>
+            <p class="guide-lead">
+                桥牌是 4 个人、2 对搭档，用一副 52 张牌打的牌戏。一副牌分两步：<strong>先叫牌</strong>（商量这手牌谁来打、打什么），<strong>再打牌</strong>（13 墩里谁赢得多）。下面从零讲起，看完就能上桌。
+            </p>
+        </header>
 
-        <hr>
+        <nav class="toc" aria-label="目录">
+            <a href="#table">桌上都有谁</a>
+            <a href="#deal">发牌</a>
+            <a href="#auction">叫牌</a>
+            <a href="#play">打牌</a>
+            <a href="#score">算分</a>
+            <a href="#here">在这个软件里</a>
+            <a href="#terms">术语速查</a>
+        </nav>
 
-        <h4>一、桌上都有谁</h4>
-        <p>
-            四个人坐四方：<strong>北（N）、东（E）、南（S）、西（W）</strong>。北和南是一队，东和西是一队。对面坐的是你的<strong>同伴</strong>（搭档），左右两边是<strong>对手</strong>。
-        </p>
+        <section id="table" class="guide-section">
+            <h2><span class="num">01</span>桌上都有谁</h2>
+            <p>
+                四个人坐四方：<strong>北（N）、东（E）、南（S）、西（W）</strong>。北和南是一队，东和西是一队。对面坐的是你的<strong>同伴</strong>（搭档），左右两边是<strong>对手</strong>。
+            </p>
+        </section>
 
-        <h4>二、发牌</h4>
-        <p>每人 13 张，只能自己看到。<strong>发牌人</strong>（牌副信息里会写「X 家发牌」）第一个叫牌。</p>
+        <section id="deal" class="guide-section">
+            <h2><span class="num">02</span>发牌</h2>
+            <p>每人 13 张，只能自己看到。<strong>发牌人</strong>（牌副信息里会写「X 家发牌」）第一个叫牌。</p>
+        </section>
 
-        <h4>三、叫牌：决定这手牌「打什么」</h4>
-        <p>
-            叫牌就是报一个「我打算赢几墩、以什么花色做将牌」。<strong>叫得越高，要求赢的墩数越多</strong>：
-        </p>
-        <table class="table table-sm table-bordered" style="max-width: 520px;">
-            <thead>
-                <tr><th>叫品</th><th>意思</th></tr>
-            </thead>
-            <tbody>
-                <tr><td>1♣ 1♦ 1♥ 1♠ 1N</td><td>我方能赢 7 墩（6 墩打底 + 1）</td></tr>
-                <tr><td>2♣ … 2N</td><td>8 墩</td></tr>
-                <tr><td>3♣ … 3N</td><td>9 墩</td></tr>
-                <tr><td>…</td><td>每升一级多赢 1 墩</td></tr>
-                <tr><td>7N</td><td>最高：13 墩全赢</td></tr>
-            </tbody>
-        </table>
-        <p>
-            <strong>1N（无将）</strong>表示没有将牌；<strong>♠♥♦♣</strong>表示以该花色为将牌。<strong>1♣ 是最低叫品，7N 是最高</strong>，后叫的人必须比前一个叫得更高。
-        </p>
-        <p>除了报叫品，还有三种「特殊叫品」：</p>
-        <ul>
-            <li><strong>不叫（Pass）</strong>：这轮我不表态。</li>
-            <li><strong>加倍（Double）</strong>：我认为对方打不成，赌注翻倍。</li>
-            <li><strong>再加倍（Redouble）</strong>：对方加倍后，我更有信心，赌注再翻倍。</li>
-        </ul>
-        <p>
-            叫牌怎么结束：<strong>连续 3 个人「不叫」</strong>（叠加起来一共 4 个 Pass）就结束。最后一个叫品就是<strong>定约</strong>，叫出它的那一方成为<strong>庄家方</strong>，其中<strong>先叫出该花色的人</strong>成为<strong>庄家</strong>，他的同伴是<strong>明手</strong>。
-        </p>
-        <p class="text-muted small">
-            小提示：这个软件不强制约定叫体系，内部打着玩时，把叫品当成「我想打这个」就行；正式比赛才需要提醒（Alert）和解释。
-        </p>
+        <section id="auction" class="guide-section">
+            <h2><span class="num">03</span>叫牌：决定这手牌「打什么」</h2>
+            <p>
+                叫牌就是报一个「我打算赢几墩、以什么花色做将牌」。<strong>叫得越高，要求赢的墩数越多</strong>：
+            </p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>叫品</th>
+                        <th>意思</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>1♣ 1♦ 1♥ 1♠ 1N</td>
+                        <td>我方能赢 7 墩（6 墩打底 + 1）</td>
+                    </tr>
+                    <tr>
+                        <td>2♣ … 2N</td>
+                        <td>8 墩</td>
+                    </tr>
+                    <tr>
+                        <td>3♣ … 3N</td>
+                        <td>9 墩</td>
+                    </tr>
+                    <tr>
+                        <td>…</td>
+                        <td>每升一级多赢 1 墩</td>
+                    </tr>
+                    <tr>
+                        <td>7N</td>
+                        <td>最高：13 墩全赢</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p>
+                <strong>1N（无将）</strong>表示没有将牌；<strong>♠♥♦♣</strong> 表示以该花色为将牌。<strong>1♣ 是最低叫品，7N 是最高</strong>，后叫的人必须比前一个叫得更高。
+            </p>
+            <p>除了报叫品，还有三种「特殊叫品」：</p>
+            <ul>
+                <li><strong>不叫（Pass）</strong>：这轮我不表态。</li>
+                <li><strong>加倍（Double）</strong>：我认为对方打不成，赌注翻倍。</li>
+                <li><strong>再加倍（Redouble）</strong>：对方加倍后，我更有信心，赌注再翻倍。</li>
+            </ul>
+            <p>
+                叫牌怎么结束：<strong>连续 3 个人「不叫」</strong>（叠加起来一共 4 个 Pass）就结束。最后一个叫品就是<strong>定约</strong>，叫出它的那一方成为<strong>庄家方</strong>，其中<strong>先叫出该花色的人</strong>成为<strong>庄家</strong>，他的同伴是<strong>明手</strong>。
+            </p>
+            <p class="guide-note">小提示：这个软件不强制约定叫体系，内部打着玩时，把叫品当成「我想打这个」就行；正式比赛才需要提醒（Alert）和解释。</p>
+        </section>
 
-        <h4>四、打牌：赢 13 墩</h4>
-        <ol>
-            <li><strong>首攻</strong>：庄家左手边的人先出一张牌。</li>
-            <li><strong>明手摊牌</strong>：首攻之后，庄家的同伴把 13 张牌亮在桌上，所有人都能看到——然后<strong>明手的牌由庄家代打</strong>。</li>
-            <li><strong>跟牌</strong>：每人出一张，<strong>必须跟同一花色</strong>；没有这门花色才能垫别的牌（或将吃）。</li>
-            <li><strong>赢墩</strong>：四张牌里最大的一张赢这一墩（有将牌时，将牌最大）。赢的人出下一墩的第一张。</li>
-            <li>13 墩打完，看庄家方赢了几墩：达到定约要求的墩数就「做成」，否则「宕」。</li>
-        </ol>
+        <section id="play" class="guide-section">
+            <h2><span class="num">04</span>打牌：赢 13 墩</h2>
+            <ol>
+                <li><strong>首攻</strong>：庄家左手边的人先出一张牌。</li>
+                <li><strong>明手摊牌</strong>：首攻之后，庄家的同伴把 13 张牌亮在桌上，所有人都能看到——然后<strong>明手的牌由庄家代打</strong>。</li>
+                <li><strong>跟牌</strong>：每人出一张，<strong>必须跟同一花色</strong>；没有这门花色才能垫别的牌（或将吃）。</li>
+                <li><strong>赢墩</strong>：四张牌里最大的一张赢这一墩（有将牌时，将牌最大）。赢的人出下一墩的第一张。</li>
+                <li>13 墩打完，看庄家方赢了几墩：达到定约要求的墩数就「做成」，否则「宕」。</li>
+            </ol>
+        </section>
 
-        <h4>五、算分</h4>
-        <p>
-            做成定约得分；超出的墩叫<strong>超墩</strong>，另有加分；没做成叫<strong>宕</strong>，按差几墩扣分。加倍/再加倍会让分数翻倍。<strong>复式赛</strong>里同一副牌会被多桌重复打，最后按<strong>比赛分（MP）</strong>或 <strong>IMP</strong> 排名——所以运气影响不大，比的是谁打得更好。
-        </p>
+        <section id="score" class="guide-section">
+            <h2><span class="num">05</span>算分</h2>
+            <p>做成定约得分；超出的墩叫<strong>超墩</strong>，另有加分；没做成叫<strong>宕</strong>，按差几墩扣分。加倍/再加倍会让分数翻倍。<strong>复式赛</strong>里同一副牌会被多桌重复打，最后按<strong>比赛分（MP）</strong>或 <strong>IMP</strong> 排名——所以运气影响不大，比的是谁打得更好。</p>
+        </section>
 
-        <hr>
-
-        <h4>六、在这个软件里怎么操作</h4>
-        <div class="alert alert-success d-flex align-items-center gap-3">
-            <div class="flex-grow-1">
-                <strong>最快的上手方式：</strong>开一桌「练习桌」——你 + 三个电脑，打一副，不计成绩。
-                练习桌里<strong>电脑都不叫牌</strong>：你随便叫一个定约，然后你来打（明手也由你打），
-                这样一副牌从叫到打你能完整走一遍。
+        <section id="here" class="guide-section">
+            <h2><span class="num">06</span>在这个软件里怎么操作</h2>
+            <div class="callout">
+                <div class="callout-text">
+                    <strong>最快的上手方式：开一桌「练习桌」</strong>
+                    <span>你 + 三个电脑，打一副，不计成绩。练习桌里电脑都不叫牌：你随便叫一个定约，然后你来打（明手也由你打），这样一副牌从叫到打你能完整走一遍。</span>
+                </div>
+                {% if user.is_authenticated and user.player %}
+                    <form method="post" action="{% url 'app:practice' %}" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-primary">开始练习</button>
+                    </form>
+                {% else %}
+                    <a href="{% url 'login' %}" class="btn btn-outline-primary">登录后开始</a>
+                {% endif %}
             </div>
-            {% if user.is_authenticated and user.player %}
-                <form method="post" action="{% url 'app:practice' %}" class="mb-0">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-success">开始练习</button>
-                </form>
-            {% else %}
-                <a href="{% url 'login' %}" class="btn btn-outline-success">登录后开始</a>
-            {% endif %}
-        </div>
-        <p class="text-muted small">
-            练习桌一局打完不会自动发下一副；再点一次导航栏的「练习桌」就是新的一副。
-        </p>
-        <ol>
-            <li><strong>注册</strong>：右上角「注册」，填用户名和密码（不需要邮箱）。</li>
-            <li><strong>找比赛</strong>：点「比赛」→ 点一个比赛（「报名中」的可以加入）。</li>
-            <li><strong>上桌</strong>：报名后点「牌局」或直接进牌桌。</li>
-            <li><strong>叫牌</strong>：轮到你会出现叫牌盘，点一个叫品即可；不确定就点「给我」提示。</li>
-            <li><strong>出牌</strong>：轮到你时点一张牌；不能出的牌会灰掉。</li>
-            <li><strong>看结果</strong>：一局结束点「牌局」查看得分和复盘。</li>
-        </ol>
-        <p class="text-muted small">
-            页面顶部会有一条提示，告诉你现在轮到谁、你该做什么。看牌不收费，慢慢想也没关系。
-        </p>
+            <ol>
+                <li><strong>注册</strong>：右上角「注册」，填用户名和密码（不需要邮箱）。</li>
+                <li><strong>找搭档</strong>：在「牌手」页找一位空闲的牌手，或者让对方拉你。</li>
+                <li><strong>报名</strong>：去「比赛」报名一场「报名中」的比赛，必须两人一起。</li>
+                <li><strong>上桌</strong>：报名截止后系统自动分桌，页面会出现「当前牌局」。</li>
+                <li><strong>叫牌</strong>：轮到你会出现叫牌盘，点一个叫品；不确定就点「给我提示」。</li>
+                <li><strong>出牌</strong>：轮到你时点一张牌；不能出的牌会灰掉，点两次确认。</li>
+                <li><strong>看结果</strong>：一局结束去「牌局」查看得分和复盘。</li>
+            </ol>
+            <p class="guide-note">页面顶部会有一条提示，告诉你现在轮到谁、你该做什么。练习桌一局打完不会自动发下一副；再点一次导航栏的「练习桌」就是新的一副。</p>
+        </section>
 
-        <h4>七、术语速查</h4>
-        <table class="table table-sm table-bordered">
-            <tbody>
-                <tr><td>定约</td><td>叫牌定下来的「打什么、赢几墩」</td></tr>
-                <tr><td>庄家</td><td>做成定约那一方、实际操盘的人</td></tr>
-                <tr><td>明手</td><td>庄家的同伴，牌要摊开、由庄家代打</td></tr>
-                <tr><td>首攻</td><td>第一张牌，由庄家左手边的人出</td></tr>
-                <tr><td>将牌</td><td>定约指定的「王牌」花色，可以压过其他花色</td></tr>
-                <tr><td>宕</td><td>没达到定约要求的墩数</td></tr>
-                <tr><td>超墩</td><td>比定约要求多赢的墩</td></tr>
-                <tr><td>局况</td><td>双无局 / 南北有局 / 东西有局 / 双有局，影响扣分多少</td></tr>
-                <tr><td>复式</td><td>同一副牌给多桌重复打，比谁打得好</td></tr>
-                <tr><td>MP / IMP</td><td>双人赛按「比赛分」，队式赛按「IMP」</td></tr>
-            </tbody>
-        </table>
-        <p class="mb-5">
-            <a href="{% url 'app:home' %}">返回首页</a>
+        <section id="terms" class="guide-section">
+            <h2><span class="num">07</span>术语速查</h2>
+            <dl class="term-grid">
+                <dt>定约</dt>
+                <dd>叫牌定下来的「打什么、赢几墩」</dd>
+                <dt>庄家</dt>
+                <dd>做成定约那一方、实际操盘的人</dd>
+                <dt>明手</dt>
+                <dd>庄家的同伴，牌要摊开、由庄家代打</dd>
+                <dt>首攻</dt>
+                <dd>第一张牌，由庄家左手边的人出</dd>
+                <dt>将牌</dt>
+                <dd>定约指定的「王牌」花色，可以压过其他花色</dd>
+                <dt>宕</dt>
+                <dd>没达到定约要求的墩数</dd>
+                <dt>超墩</dt>
+                <dd>比定约要求多赢的墩</dd>
+                <dt>局况</dt>
+                <dd>双无局 / 南北有局 / 东西有局 / 双有局，影响扣分多少</dd>
+                <dt>复式</dt>
+                <dd>同一副牌给多桌重复打，比谁打得好</dd>
+                <dt>MP / IMP</dt>
+                <dd>双人赛按「比赛分」，队式赛按「IMP」</dd>
+            </dl>
+        </section>
+
+        <p class="guide-note">
+            还有疑问？<a href="{% url 'app:home' %}">回首页</a>，或者从页面顶部开一桌练习试试。
         </p>
-    </div>
+    </article>
 {% endblock content %}

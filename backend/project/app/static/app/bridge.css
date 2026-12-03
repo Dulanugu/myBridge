@@ -37,9 +37,9 @@
     --shadow-2: 0 8px 30px rgba(0, 0, 0, .08);
 
     /* 一张牌的尺寸；扇形手牌靠 --overlap 叠放 */
-    --cw: 5.6rem;
-    --ch: 7.5rem;
-    --overlap: -3.3rem;
+    --cw: 6.2rem;
+    --ch: 7.8rem;
+    --overlap: -3.6rem;
 }
 
 * {
@@ -505,9 +505,9 @@ button.pcard {
 }
 
 button.pcard:hover {
-    transform: translateY(-1rem);
-    box-shadow: 0 12px 26px rgba(0, 0, 0, .18);
-    z-index: 5;
+    transform: translateY(-1.8rem) scale(1.03);
+    box-shadow: 0 18px 34px rgba(0, 0, 0, .22);
+    z-index: 9;
 }
 
 .pcard.is-static {
@@ -528,9 +528,9 @@ button.pcard--dim:hover {
 }
 
 .pcard.confirm-click.selected {
-    transform: translateY(-1.5rem);
-    box-shadow: 0 0 0 3px var(--blue), 0 12px 26px rgba(0, 0, 0, .22);
-    z-index: 6;
+    transform: translateY(-2.2rem) scale(1.06);
+    box-shadow: 0 0 0 3px var(--blue), 0 20px 36px rgba(0, 0, 0, .26);
+    z-index: 10;
 }
 
 /* ---------- 手牌（扇形叠放） ---------- */
@@ -582,9 +582,9 @@ button.pcard--dim:hover {
 }
 
 .card-back {
-    width: 2.05rem;
-    height: 2.95rem;
-    margin-left: -.82rem;
+    width: 2.3rem;
+    height: 3.3rem;
+    margin-left: -.92rem;
     border-radius: 5px;
     background:
         linear-gradient(150deg, #4a7d65 0%, #2c5341 100%);
@@ -597,15 +597,15 @@ button.pcard--dim:hover {
 .bridge-table {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, .9fr) minmax(26rem, 1.7fr) minmax(0, .9fr);
-    grid-template-rows: auto minmax(9rem, 1fr) auto;
+    grid-template-columns: minmax(0, .9fr) minmax(28rem, 1.8fr) minmax(0, .9fr);
+    grid-template-rows: auto minmax(7rem, 1fr) auto;
     grid-template-areas:
         "nw n ne"
         "w c e"
         "sw s se";
     gap: .5rem;
-    padding: 1.6rem 1.5rem;
-    border-radius: 32px;
+    padding: 1.4rem 1.6rem;
+    border-radius: 36px;
     background:
         radial-gradient(120% 120% at 50% -10%, #27503f 0%, var(--table-1) 45%, var(--table-2) 100%);
     box-shadow:
@@ -686,8 +686,8 @@ button.pcard--dim:hover {
 /* 中央：当前这一墩 */
 .three-by-three-trick-display {
     display: grid;
-    grid-template-columns: repeat(3, minmax(4.4rem, 6.2rem));
-    grid-template-rows: repeat(3, minmax(5.2rem, 6.6rem));
+    grid-template-columns: repeat(3, minmax(4.8rem, 6.8rem));
+    grid-template-rows: repeat(3, minmax(4.6rem, 5.4rem));
     place-items: center;
 }
 
@@ -705,13 +705,13 @@ button.pcard--dim:hover {
 .trick-card {
     display: grid;
     place-items: center;
-    width: 3.9rem;
-    height: 5.4rem;
+    width: 4.2rem;
+    height: 5.6rem;
     border-radius: 7px;
     background: #fff;
     color: var(--ink);
     font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
-    font-size: 1.35rem;
+    font-size: 1.5rem;
     font-weight: 600;
     box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
 }
@@ -739,7 +739,7 @@ button.pcard--dim:hover {
 /* ---------- 对局页 ---------- */
 
 .game {
-    max-width: 1380px;
+    max-width: 1440px;
     margin: 0 auto;
     padding: .75rem 1.75rem 1.25rem;
 }
@@ -808,7 +808,7 @@ button.pcard--dim:hover {
 .game-main {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: .75rem;
     min-width: 0;
 }
 
@@ -854,17 +854,17 @@ button.pcard--dim:hover {
 }
 
 .dummy-hand .pcard {
-    --cw: 3.8rem;
-    --ch: 5.1rem;
-    --overlap: -2.2rem;
+    --cw: 4.2rem;
+    --ch: 5.2rem;
+    --overlap: -2.4rem;
 }
 
 .dummy-hand .pcard-rank {
-    font-size: .95rem;
+    font-size: 1rem;
 }
 
 .dummy-hand .pcard-suit {
-    font-size: .8rem;
+    font-size: .88rem;
 }
 
 .dummy-hand .pcard-pip {
@@ -952,6 +952,23 @@ button.pcard--dim:hover {
     color: #fff;
 }
 
+/* 叫牌盘的花色配色：红花色、黑花色、无将单独一色 */
+.bid-btn--red {
+    color: #d70015;
+}
+
+.bid-btn--black {
+    color: var(--ink);
+}
+
+.bid-btn--nt {
+    color: var(--blue);
+    font-weight: 600;
+}
+
+.bid-btn--call {
+    color: var(--ink);
+}
 .bid-btn:disabled,
 .bid-btn--disabled {
     background: transparent;
@@ -1345,7 +1362,7 @@ button.pcard--dim:hover {
 
     .bridge-table {
         grid-template-columns: minmax(0, .8fr) minmax(16rem, 1.4fr) minmax(0, .8fr);
-        grid-template-rows: auto minmax(9rem, 1fr) auto;
+        grid-template-rows: auto minmax(7rem, 1fr) auto;
         padding: 1rem;
     }
 }
@@ -1593,4 +1610,250 @@ button.pcard--dim:hover {
     font-size: .78rem;
     font-weight: 600;
     padding: 0 .06rem;
+}
+/* ---------- 指南页 ---------- */
+
+.guide-head {
+    margin-bottom: 1.25rem;
+}
+
+.guide-lead {
+    margin: 1rem 0 0;
+    color: var(--ink-2);
+    font-size: 1.05rem;
+    line-height: 1.75;
+}
+
+.toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin: 0 0 2.5rem;
+}
+
+.toc a {
+    padding: .32rem .72rem;
+    border-radius: var(--pill);
+    background: rgba(0, 0, 0, .045);
+    color: var(--ink-2);
+    font-size: .8rem;
+    text-decoration: none;
+}
+
+.toc a:hover {
+    background: rgba(0, 113, 227, .1);
+    color: var(--blue);
+}
+
+.guide-section {
+    margin-bottom: 2.4rem;
+    scroll-margin-top: 80px;
+}
+
+.guide-section h2 {
+    margin: 0 0 .8rem;
+    font-size: 1.3rem;
+    font-weight: 600;
+    letter-spacing: -.015em;
+}
+
+.guide-section h2 .num {
+    margin-right: .55rem;
+    color: var(--ink-3);
+    font-size: .82rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.guide-section p {
+    margin: 0 0 .9rem;
+    color: #3a3a3c;
+    line-height: 1.75;
+}
+
+.guide-section ul,
+.guide-section ol {
+    margin: 0 0 1rem;
+    padding-left: 1.15rem;
+    color: #3a3a3c;
+}
+
+.guide-section li {
+    margin: .32rem 0;
+    line-height: 1.7;
+}
+
+.guide-section li::marker {
+    color: var(--ink-3);
+}
+
+.guide-section strong {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.guide-section table {
+    width: 100%;
+    margin: .4rem 0 1.2rem;
+    border-collapse: collapse;
+    font-size: .9rem;
+}
+
+.guide-section thead th {
+    padding: .45rem .6rem;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: .78rem;
+    font-weight: 500;
+    text-align: left;
+}
+
+.guide-section tbody td {
+    padding: .55rem .6rem;
+    border-bottom: 1px solid #f2f2f5;
+    color: #3a3a3c;
+}
+
+.guide-section tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.guide-note {
+    margin: 0 0 1rem;
+    color: var(--ink-3);
+    font-size: .86rem;
+    line-height: 1.7;
+}
+
+.callout {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 0 0 1.25rem;
+    padding: 1rem 1.15rem;
+    border-radius: 16px;
+    background: rgba(0, 113, 227, .06);
+}
+
+.callout-text {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    color: #3a3a3c;
+    font-size: .9rem;
+    line-height: 1.6;
+}
+
+.callout .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.term-grid {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: .55rem 1rem;
+    margin: 0;
+}
+
+.term-grid dt {
+    color: var(--ink-2);
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.term-grid dd {
+    margin: 0;
+    color: #3a3a3c;
+    font-size: .9rem;
+}
+
+@media (max-width: 640px) {
+    .callout {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .term-grid {
+        grid-template-columns: 5rem minmax(0, 1fr);
+    }
+
+    .toc {
+        margin-bottom: 1.75rem;
+    }
+}
+/* ---------- 房间 ---------- */
+
+.room-count {
+    margin-left: .5rem;
+    color: var(--ink-3);
+    font-size: .78rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.room-pairs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: .9rem;
+}
+
+.room-pair {
+    padding: .85rem 1rem .95rem;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface-2);
+}
+
+.room-pair--empty {
+    border-style: dashed;
+    background: transparent;
+}
+
+.room-pair-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-bottom: .55rem;
+    color: var(--ink-3);
+    font-size: .8rem;
+}
+
+.room-pair-names {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    flex-wrap: wrap;
+    color: var(--ink);
+    font-size: .98rem;
+}
+
+.room-seat-name {
+    padding: .18rem .55rem;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, .045);
+}
+
+.room-pair-amp {
+    margin: 0 .15rem;
+    color: var(--ink-3);
+    font-size: .95rem;
+    font-weight: 700;
+}
+
+.room-bot {
+    margin-left: .3rem;
+    padding: 0 .35rem;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, .06);
+    color: var(--ink-3);
+    font-size: .7rem;
+    font-style: normal;
+}
+
+.room-empty {
+    color: var(--ink-3);
+    font-size: .88rem;
 }

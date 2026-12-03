@@ -165,6 +165,18 @@ def room_view(request, code: str) -> HttpResponse:
         "code": tournament.join_code,
         "tournament": tournament,
         "pairs": pairs,
+        # Padding the pairs out to capacity lets the template show the empty seats
+        # without doing arithmetic in the template language.
+        "pair_slots": pairs + [None] * max(0, ROOM_CAPACITY_PAIRS - len(pairs)),
+        "viewer_pair_index": next(
+            (
+                i
+                for i, pair in enumerate(pairs)
+                if viewer is not None and viewer in (pair["player"], pair["partner"])
+            ),
+            None,
+        ),
+        "total_players": 2 * len(pairs),
         "humans": humans,
         "capacity": ROOM_CAPACITY_PAIRS,
         "is_started": is_started,
