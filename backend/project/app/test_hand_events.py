@@ -104,6 +104,22 @@ def test_sends_final_score(
     assert any("final_score" in e["data"] for e in sent_events_by_channel["table:html:1"])
 
 
+@pytest.mark.usefixtures("two_boards_one_of_which_is_played_almost_to_completion")
+def test_a_player_walking_away_mid_hand_tells_the_table(
+    sent_events_by_channel: dict[str, list[dict[str, Any]]],
+) -> None:
+    """The other three seats are looking at a dead board; their pages must reload."""
+    h1: Hand = Hand.objects.get(pk=1)
+    assert h1.board.tournament.completed_at is None
+
+    h1.abandoned_because = "somebody wandered off"
+    h1.save()
+    app.broadcast.broadcast_after_hand_change(hand=h1, changed=["abandoned_because"])
+
+    events = sent_events_by_channel[h1.event_table_html_channel]
+    assert any(event["data"].get("abandoned") is True for event in events)
+
+
 def test_includes_dummy_in_new_play_event_for_opening_lead(
     usual_setup: Hand,
     sent_events_by_channel: dict[str, list[dict[str, Any]]],

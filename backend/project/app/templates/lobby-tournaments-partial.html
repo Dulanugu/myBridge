@@ -1,0 +1,26 @@
+{% if open_tournaments %}
+    <div class="table-responsive">
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th scope="col">比赛</th>
+                    <th scope="col">已报名</th>
+                    <th scope="col">报名截止</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tournament in open_tournaments %}
+                    <tr>
+                        <td>第 {{ tournament.display_number }} 场</td>
+                        <td>{{ tournament.signup_count }} 人</td>
+                        <td>{{ tournament.signup_deadline }}</td>
+                        <td><a href="{% url 'app:tournament' pk=tournament.pk %}">进入</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <p class="page-sub mb-0">现在没有开放报名的比赛。到「比赛」页可以新建一场。</p>
+{% endif %}

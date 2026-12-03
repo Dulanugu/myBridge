@@ -1,0 +1,30 @@
+{% if my_rooms %}
+    <div class="table-responsive">
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th scope="col">房间号</th>
+                    <th scope="col">状态</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for room in my_rooms %}
+                    <tr>
+                        <td><span class="pill">{{ room.join_code }}</span></td>
+                        <td>
+                            {% if room.hands.exists %}
+                                已开赛
+                            {% else %}
+                                等人齐
+                            {% endif %}
+                        </td>
+                        <td><a href="{% url 'app:room' code=room.join_code %}">进入房间</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <p class="page-sub mb-0">还没有房间。点右上角「创建房间」，把房间号发给同事。</p>
+{% endif %}

@@ -1,14 +1,20 @@
 {% extends "base.html" %}
 {# Nothing on this page changes by itself, so it spends no SSE connection; the #}
-{# browser only gets six.  See docs/README.sse.md.                            #}
+{# browser only gets six.  See docs/README.sse.md.  Instead it polls a tiny JSON    #}
+{# endpoint, so somebody signing up or a director pausing shows up without a refresh. #}
 {% block sse_connection %}
 {% endblock sse_connection %}
+{% load static %}
 {% load fastdev %}
 {% load player_extras %}
 {% block title %}
     {{ tournament }}
 {% endblock title %}
 {% block content %}
+    <div hidden
+         data-live-poll-url="{{ state_url }}"
+         data-live-poll-token="{{ state_token }}"
+         data-live-poll-interval="3000"></div>
     <header class="page-head">
         <div>
             <h1 class="page-title">第 {{ tournament.display_number }} 场</h1>
@@ -128,3 +134,6 @@
         </section>
     {% endif %}
 {% endblock content %}
+{% block scripts %}
+    <script src="{% static 'app/live-poll.js' %}"></script>
+{% endblock scripts %}

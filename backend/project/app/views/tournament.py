@@ -1,4 +1,5 @@
 import functools
+import hashlib
 import logging
 from typing import Any, cast
 
@@ -8,7 +9,7 @@ import django_tables2 as tables
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Case, Value, When
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -134,6 +135,56 @@ def _get_row_class(record: dict[str, Any]) -> str:
     return ""
 
 
+def _tournament_state_token(
+    tournament: app.models.Tournament, viewer: app.models.Player | None
+) -> str:
+    """Fingerprint of what the tournament page shows about *other* people.
+
+    The page polls `/tournament/<pk>/state/` and reloads when this changes, so it
+    picks up somebody signing up, a director pausing, or play starting without a
+    manual refresh.
+    """
+    signups = sorted(
+        app.models.TournamentSignup.objects.filter(tournament=tournament).values_list(
+            "player_id", flat=True
+        )
+    )
+    parts = [
+        str(tournament.pk),
+        tournament.status_str(),
+        f"paused={int(tournament.is_paused)}",
+        f"complete={int(tournament.is_complete)}",
+        f"hands={tournament.hands().count()}",
+        "signups=" + ",".join(str(pk) for pk in signups),
+        f"viewer_hand={getattr(viewer, 'current_hand_id', None) or ''}",
+    ]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+
+
+def _tournament_redirect_for(
+    tournament: app.models.Tournament, viewer: app.models.Player | None
+) -> str | None:
+    """Send a viewer who has been seated straight to their hand."""
+    if (
+        viewer is not None
+        and viewer.current_hand is not None
+        and viewer.current_hand.board.tournament_id == tournament.pk
+    ):
+        return reverse("app:hand-dispatch", kwargs={"pk": viewer.current_hand.pk})
+    return None
+
+
+def tournament_state_view(request, pk: str) -> JsonResponse:
+    tournament: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    viewer: app.models.Player | None = getattr(request.user, "player", None)
+    return JsonResponse(
+        {
+            "state": _tournament_state_token(tournament, viewer),
+            "redirect": _tournament_redirect_for(tournament, viewer),
+        }
+    )
+
+
 def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
     viewer: app.models.Player | None = getattr(request.user, "player", None)
 
@@ -145,6 +196,8 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         )
     context = {
         "tournament": t,
+        "state_url": reverse("app:tournament-state", kwargs={"pk": t.pk}),
+        "state_token": _tournament_state_token(t, viewer),
         "button": "",
         "comment": "",
         "signed_up_players": app.models.TournamentSignup.objects.filter(tournament=t),

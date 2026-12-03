@@ -10,10 +10,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 
 from django.contrib import messages as django_web_messages
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -133,21 +134,62 @@ def room_join_view(request: AuthedHttpRequest) -> HttpResponse:
     return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
 
+def _redirect_for(tournament: app.models.Tournament, viewer) -> str | None:
+    """Where this viewer should be instead of the room page, if anywhere."""
+    if tournament.is_complete:
+        return reverse("app:tournament", kwargs={"pk": tournament.pk})
+
+    if (
+        viewer is not None
+        and viewer.current_hand is not None
+        and viewer.current_hand.board.tournament_id == tournament.pk
+    ):
+        return reverse("app:hand-dispatch", kwargs={"pk": viewer.current_hand.pk})
+
+    return None
+
+
+def _room_state_token(*, tournament: app.models.Tournament, pairs, viewer) -> str:
+    """A cheap fingerprint of everything the room page shows.
+
+    The page polls `/room/<code>/state/` and reloads when this changes, so it must
+    include every fact the page renders: who is in which pair, whether play has
+    started (and whose hand we'd land on), and whether a director paused us.
+    """
+    parts = [
+        ",".join(str(pair["player"].pk) for pair in pairs),
+        f"started={int(bool(tournament.hands().exists()))}",
+        f"deadline_passed={int(tournament.signup_deadline_has_passed())}",
+        f"paused={int(tournament.is_paused)}",
+        f"complete={int(tournament.is_complete)}",
+        f"hands={tournament.hands().count()}",
+        f"viewer_hand={getattr(viewer, 'current_hand_id', None) or ''}",
+    ]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+
+
+def room_state_view(request, code: str) -> JsonResponse:
+    """What the room page polls so it doesn't need a manual refresh."""
+    tournament = _room_by_code(code)
+    viewer: app.models.Player | None = getattr(request.user, "player", None)
+
+    return JsonResponse(
+        {
+            "state": _room_state_token(
+                tournament=tournament, pairs=_pairs_for(tournament), viewer=viewer
+            ),
+            "redirect": _redirect_for(tournament, viewer),
+        }
+    )
+
+
 def room_view(request, code: str) -> HttpResponse:
     tournament = _room_by_code(code)
 
-    if tournament.is_complete:
-        return HttpResponseRedirect(
-            reverse("app:tournament", kwargs={"pk": tournament.pk})
-        )
-
     viewer: app.models.Player | None = getattr(request.user, "player", None)
 
-    if viewer is not None and viewer.current_hand is not None:
-        if viewer.current_hand.board.tournament_id == tournament.pk:
-            return HttpResponseRedirect(
-                reverse("app:hand-dispatch", kwargs={"pk": viewer.current_hand.pk})
-            )
+    if (redirect_url := _redirect_for(tournament, viewer)) is not None:
+        return HttpResponseRedirect(redirect_url)
 
     pairs = _pairs_for(tournament)
     humans = sum(1 for pair in pairs for p in pair.values() if not p.synthetic)
@@ -190,6 +232,10 @@ def room_view(request, code: str) -> HttpResponse:
         "missing_pairs": max(0, ROOM_CAPACITY_PAIRS - len(pairs)),
         "invite_url": request.build_absolute_uri(
             reverse("app:room", kwargs={"code": tournament.join_code})
+        ),
+        "state_url": reverse("app:room-state", kwargs={"code": tournament.join_code}),
+        "state_token": _room_state_token(
+            tournament=tournament, pairs=pairs, viewer=viewer
         ),
     }
     return TemplateResponse(request, "room.html", context=context)

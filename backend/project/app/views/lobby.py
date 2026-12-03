@@ -17,35 +17,31 @@ from .misc import logged_in_as_player_required
 logger = logging.getLogger(__name__)
 
 
-def lobby(request) -> HttpResponse:
-    """大厅：公开比赛、我的房间、正在进行的牌桌。
-
-    “房间”是私人比赛（`Tournament.is_private`），靠邀请码加入，见 `views/rooms.py`。
-    大厅不列出它们，只列出你自己已经加入的那些。
-    """
-    viewer: Player | None = getattr(request.user, "player", None)
-    now = timezone.now()
-
-    open_tournaments = (
+def _open_tournaments():
+    return (
         app.models.Tournament.objects.incompletes()
-        .filter(is_private=False, signup_deadline__gte=now)
+        .filter(is_private=False, signup_deadline__gte=timezone.now())
         .annotate(signup_count=django_models.Count("tournamentsignup"))
         .order_by("signup_deadline")[:10]
     )
 
-    my_rooms = []
-    if viewer is not None:
-        pks = [viewer.pk]
-        if viewer.partner_id is not None:
-            pks.append(viewer.partner_id)
-        my_rooms = list(
-            app.models.Tournament.objects.incompletes()
-            .filter(is_private=True, tournamentsignup__player_id__in=pks)
-            .distinct()
-            .order_by("-display_number")
-        )
 
-    hands_in_progress = []
+def _my_rooms(viewer: Player | None) -> list[app.models.Tournament]:
+    if viewer is None:
+        return []
+    pks = [viewer.pk]
+    if viewer.partner_id is not None:
+        pks.append(viewer.partner_id)
+    return list(
+        app.models.Tournament.objects.incompletes()
+        .filter(is_private=True, tournamentsignup__player_id__in=pks)
+        .distinct()
+        .order_by("-display_number")
+    )
+
+
+def _hands_in_progress(viewer: Player | None) -> list[app.models.Hand]:
+    rv = []
     for hand in (
         app.models.Hand.objects.filter(is_complete=False)
         .select_related("board__tournament")
@@ -54,15 +50,56 @@ def lobby(request) -> HttpResponse:
         access = app.visibility.hand_access(hand=hand, viewer=viewer)
         if access.mode is app.visibility.HandViewMode.forbidden:
             continue
-        hands_in_progress.append(hand)
+        rv.append(hand)
+    return rv
 
+
+def _viewer(request) -> Player | None:
+    return getattr(request.user, "player", None)
+
+
+def lobby(request) -> HttpResponse:
+    """大厅：公开比赛、我的房间、正在进行的牌桌。
+
+    “房间”是私人比赛（`Tournament.is_private`），靠邀请码加入，见 `views/rooms.py`。
+    大厅不列出它们，只列出你自己已经加入的那些。
+
+    三个列表各自轮询自己的片段（见 `templates/lobby.html`），所以别人开房间、
+    报名、开赛时这里会自己更新，不用手动刷新。
+    """
+    viewer = _viewer(request)
     context = {
-        "open_tournaments": open_tournaments,
-        "my_rooms": my_rooms,
-        "hands_in_progress": hands_in_progress,
+        "open_tournaments": _open_tournaments(),
+        "my_rooms": _my_rooms(viewer),
+        "hands_in_progress": _hands_in_progress(viewer),
         "has_player": viewer is not None,
     }
     return TemplateResponse(request=request, template="lobby.html", context=context)
+
+
+def lobby_my_rooms_view(request) -> HttpResponse:
+    """The "我的房间" panel, re-fetched by htmx every few seconds."""
+    return TemplateResponse(
+        request=request,
+        template="lobby-rooms-partial.html",
+        context={"my_rooms": _my_rooms(_viewer(request))},
+    )
+
+
+def lobby_open_tournaments_view(request) -> HttpResponse:
+    return TemplateResponse(
+        request=request,
+        template="lobby-tournaments-partial.html",
+        context={"open_tournaments": _open_tournaments()},
+    )
+
+
+def lobby_hands_view(request) -> HttpResponse:
+    return TemplateResponse(
+        request=request,
+        template="lobby-hands-partial.html",
+        context={"hands_in_progress": _hands_in_progress(_viewer(request))},
+    )
 
 
 # TODO -- I don't think anyone listens for these

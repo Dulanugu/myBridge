@@ -1,11 +1,18 @@
 {% extends "base.html" %}
+{% load static %}
 {# 房间页只在等人和开赛时看；开赛后玩家会被带去牌桌，所以不需要 SSE。 #}
+{# 别人加入/离开/开赛时，live-poll.js 会自己刷新这一页。                    #}
 {% block sse_connection %}
 {% endblock sse_connection %}
 {% block title %}
     房间 {{ code }}
 {% endblock title %}
 {% block content %}
+    {# The page polls this and reloads itself when somebody joins, leaves or starts. #}
+    <div id="room-live"
+         hidden
+         data-live-poll-url="{{ state_url }}"
+         data-live-poll-token="{{ state_token }}"></div>
     <header class="page-head">
         <div>
             <h1 class="page-title">
@@ -110,3 +117,6 @@
         {% endif %}
     </section>
 {% endblock content %}
+{% block scripts %}
+    <script src="{% static 'app/live-poll.js' %}"></script>
+{% endblock scripts %}

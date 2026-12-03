@@ -1,0 +1,26 @@
+{% if hands_in_progress %}
+    <div class="table-responsive">
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th scope="col">比赛</th>
+                    <th scope="col">牌副</th>
+                    <th scope="col">牌桌</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for hand in hands_in_progress %}
+                    <tr>
+                        <td>第 {{ hand.board.tournament.display_number }} 场</td>
+                        <td>第 {{ hand.board.display_number }} 副</td>
+                        <td>{{ hand.table_display_number }}</td>
+                        <td><a href="{% url 'app:hand-dispatch' pk=hand.pk %}">看看</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <p class="page-sub mb-0">现在没有正在进行的牌桌。</p>
+{% endif %}

@@ -31,6 +31,7 @@ from .views.rooms import (
     room_join_view,
     room_leave_view,
     room_start_view,
+    room_state_view,
     room_view,
 )
 from .views.teaching import lesson_detail_view, lesson_list_view
@@ -42,6 +43,7 @@ from .views.tournament import (
     new_tournament_view,
     tournament_list_view,
     tournament_signup_view,
+    tournament_state_view,
     tournament_view,
     tournament_void_signup_deadline_view,
 )
@@ -72,6 +74,13 @@ urlpatterns = [
     path("serialized/hand/<int:pk>/", hand_serialized_view, name="serialized-hand-detail"),
     path("hand/<hand_pk>/open-access-toggle/", open_access_toggle_view, name="open-access-toggle"),
     path("lobby/", lobby.lobby, name="lobby"),
+    path("lobby/my-rooms/", lobby.lobby_my_rooms_view, name="lobby-my-rooms"),
+    path(
+        "lobby/open-tournaments/",
+        lobby.lobby_open_tournaments_view,
+        name="lobby-open-tournaments",
+    ),
+    path("lobby/hands/", lobby.lobby_hands_view, name="lobby-hands"),
     path("learn/", lesson_list_view, name="learn"),
     path("learn/<str:slug>/", lesson_detail_view, name="lesson"),
     path("rooms/new/", room_create_view, name="room-create"),
@@ -79,6 +88,7 @@ urlpatterns = [
     path("room/<str:code>/", room_view, name="room"),
     path("room/<str:code>/start/", room_start_view, name="room-start"),
     path("room/<str:code>/leave/", room_leave_view, name="room-leave"),
+    path("room/<str:code>/state/", room_state_view, name="room-state"),
     path("login/", login.login_view, name="login"),
     path("play/", table.details.play_post_view, name="play-post"),
     path("table/", table.details.sekrit_test_forms_view, name="sekrit-test-forms"),
@@ -111,6 +121,7 @@ urlpatterns = [
     path("tournament/", tournament_list_view, name="tournament-list"),
     path("tournament/<int:pk>/", tournament_view, name="tournament"),
     path("tournament/signup/<int:pk>/", tournament_signup_view, name="tournament-signup"),
+    path("tournament/<int:pk>/state/", tournament_state_view, name="tournament-state"),
     path("tournament/new/", new_tournament_view, name="new-tournament"),
     path(
         "tournament/void-signup-deadline/<int:pk>",
