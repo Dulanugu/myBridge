@@ -22,9 +22,7 @@ from django_extensions.db.models import TimeStampedModel  # type: ignore [import
 from faker import Faker
 from faker.exceptions import UniquenessException
 
-import bridge.card
-import bridge.seat
-import bridge.table
+from app import rules
 from app.sse_channels import SSEChannels
 from app.sse_events import PartnershipEvent, SSEEventTypes
 
@@ -175,6 +173,11 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
     allow_bot_to_play_for_me = models.BooleanField(default=False)
     synthetic = models.BooleanField(default=False)
 
+    is_director = models.BooleanField(
+        default=False,
+        db_comment="May pause tournaments, adjust scores, and look at all four hands",
+    )
+
     messages_for_me = GenericRelation(
         Message,
         related_query_name="player_recipient",
@@ -242,7 +245,7 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
                     self.current_hand = h
                     self.save(update_fields=["current_hand"])
 
-    def controls_seat(self, *, seat: bridge.seat.Seat, right_this_second: bool) -> bool:
+    def controls_seat(self, *, seat: rules.Seat, right_this_second: bool) -> bool:
         # Take declarer & dummy into account.  This isn't all that complex, but I keep getting it wrong, so it needs to
         # be in one place, and tested.  Whether the viewer may *look* at a seat is a
         # different question, answered in app/visibility.py; that module's
@@ -256,7 +259,7 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
             return False
 
         # simple case: no dummy yet
-        seats_by_player = {getattr(hand, s.name): set([s]) for s in bridge.seat.Seat}
+        seats_by_player = {getattr(hand, s.name): set([s]) for s in rules.Seat}
 
         # Now update that dict, taking into account declarer & dummy
         if hand.play_set.count() >= 1:
@@ -412,15 +415,15 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
         if self.synthetic != original.synthetic:
             raise ValidationError("The 'synthetic' field cannot be changed.")
 
-    def libraryThing(self) -> bridge.table.Player:
+    def libraryThing(self) -> rules.Player:
         direction_name = self.current_direction()
 
         if direction_name is None:
             msg = f"{self} is not seated, so cannot be converted to a bridge-library Player"
             raise PlayerException(msg)
 
-        return bridge.table.Player(
-            seat=bridge.seat.Seat(direction_name[0].upper()),
+        return rules.Player(
+            seat=rules.Seat(direction_name[0].upper()),
             name=self.name,
         )
 
@@ -595,7 +598,7 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
             "%s", f"Oy! {self} has {current_hand=} but none of {attribute_names} are us?"
         )
 
-    def dealt_cards(self) -> list[bridge.card.Card]:
+    def dealt_cards(self) -> list[rules.Card]:
         ch = self.current_hand_and_direction()
 
         if ch is None:
@@ -623,7 +626,7 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
             self.cache_set(board=board, hand=rv)
         return rv
 
-    def has_seen_board_at(self, board: Board, seat: bridge.seat.Seat) -> bool:
+    def has_seen_board_at(self, board: Board, seat: rules.Seat) -> bool:
         return board in self.boards_played.all()
 
     @cached_property
@@ -675,4 +678,5 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
 
 @admin.register(Player)
 class PlayerAdmin(admin.ModelAdmin):
-    list_display = ["name", "synthetic", "allow_bot_to_play_for_me"]
+    list_display = ["name", "synthetic", "allow_bot_to_play_for_me", "is_director"]
+    list_filter = ["is_director", "synthetic"]

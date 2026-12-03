@@ -19,7 +19,7 @@ import app.zh
 from app.models.signups import TournamentSignup
 from app.models.types import PK
 from app.models.utils import assert_type
-from bridge.xscript import BrokenDownScore
+from app.rules import BrokenDownScore
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -95,7 +95,9 @@ def advance_expired_tournaments() -> datetime.datetime:
     Running this twice, or in two processes at once, is safe: each transition is claimed
     in the database rather than checked in Python.
     """
-    for tour in Tournament.objects.incompletes().filter(signup_deadline__isnull=False):
+    for tour in Tournament.objects.incompletes().filter(
+        signup_deadline__isnull=False, paused_at__isnull=True
+    ):
         if tour.play_completion_deadline_has_passed():
             _finish_play(tour)
         elif tour.signup_deadline_has_passed():
@@ -274,11 +276,63 @@ class Tournament(models.Model):
         default=1.0,
     )
 
+    auto_play_after_seconds = models.FloatField(
+        db_comment=(
+            "How long an offline player gets before the bot plays their turn. "
+            "0 disables automatic play."
+        ),
+        default=120.0,
+    )
+
+    paused_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_comment="When a director paused play, or NULL while the tournament runs",
+    )
+
+    practice_difficulty = models.CharField(
+        choices=[("easy", "简单"), ("normal", "普通")],
+        db_comment="Only meaningful on practice tables; easy plays the lowest legal card.",
+        default="easy",
+        max_length=10,
+    )
+
     objects = TournamentManager()
 
     @property
     def is_complete(self) -> bool:
         return self.completed_at is not None
+
+    @property
+    def is_paused(self) -> bool:
+        return self.paused_at is not None
+
+    def pause(self) -> bool:
+        """Freeze play. Returns False if it was already paused or already over."""
+        with transaction.atomic():
+            claimed = Tournament.objects.filter(
+                pk=self.pk,
+                completed_at__isnull=True,
+                paused_at__isnull=True,
+            ).update(paused_at=timezone.now())
+            self.refresh_from_db(fields=["paused_at"])
+            return bool(claimed)
+
+    def resume(self) -> bool:
+        """Unfreeze play, pushing the play deadline out by however long it was paused."""
+        with transaction.atomic():
+            tour = Tournament.objects.select_for_update().get(pk=self.pk)
+            if tour.paused_at is None:
+                return False
+
+            paused_for = timezone.now() - tour.paused_at
+            if tour.play_completion_deadline is not None:
+                tour.play_completion_deadline += paused_for
+            tour.paused_at = None
+            tour.save(update_fields=["play_completion_deadline", "paused_at"])
+
+        self.refresh_from_db()
+        return True
 
     def matchpoints_by_pair(
         self,
@@ -296,6 +350,27 @@ class Tournament(models.Model):
                 .select_related(*[f"{d}__user" for d in app.models.common.attribute_names])
             )
 
+        director_adjustments = {
+            a.hand_id: a
+            for a in app.models.ScoreAdjustment.objects.filter(
+                hand__board__tournament=self
+            ).select_related("hand")
+        }
+
+        def adjusted_by_director(hand: Hand) -> app.utils.scoring.AdjustedHand:
+            adjustment = director_adjustments[hand.pk]
+            return app.utils.scoring.AdjustedHand(
+                ns_id=(hand.North, hand.South),
+                ew_id=(hand.East, hand.West),
+                board_id=hand.board.pk,
+                ns_fraction=adjustment.ns_fraction,
+                ew_fraction=adjustment.ew_fraction,
+            )
+
+        complete_hands = list(
+            enriched(self.hands().filter(abandoned_because__isnull=True, is_complete=True))
+        )
+
         hands = [
             app.utils.scoring.Hand(
                 ns_id=(h.North, h.South),
@@ -303,13 +378,23 @@ class Tournament(models.Model):
                 board_id=h.board.pk,
                 **consistent_score(h.get_xscript().final_score()),
             )
-            for h in enriched(self.hands().filter(abandoned_because__isnull=True, is_complete=True))
+            for h in complete_hands
+            if h.pk not in director_adjustments
         ]
 
         withdrawn = app.models.TournamentWithdrawal.objects.pks_withdrawn_from(self)
         adjustments = [
-            self._adjusted_score_for(h, withdrawn=withdrawn)
+            adjusted_by_director(h)
+            if h.pk in director_adjustments
+            else self._adjusted_score_for(h, withdrawn=withdrawn)
             for h in enriched(self.hands().filter(abandoned_because__isnull=False))
+        ]
+        # A hand that was played still counts as a board a pair were due to play, so
+        # its director-awarded score belongs in the same list.
+        adjustments += [
+            adjusted_by_director(h)
+            for h in complete_hands
+            if h.pk in director_adjustments
         ]
 
         scorer = app.utils.scoring.Scorer(hands=hands, adjustments=adjustments)
@@ -595,6 +680,10 @@ class Tournament(models.Model):
         return timezone.now() > self.signup_deadline
 
     def play_completion_deadline_has_passed(self) -> bool:
+        if self.is_paused:
+            # A paused tournament does not run out of time; `resume()` moves the
+            # deadline by however long the pause lasted.
+            return False
         if self.play_completion_deadline is None:
             return False
         return timezone.now() > self.play_completion_deadline
@@ -772,6 +861,8 @@ class TournamentAdmin(admin.ModelAdmin):
     list_display = [
         "display_number",
         "is_complete",
+        "tempo_seconds",
+        "auto_play_after_seconds",
         "signup_deadline_tz",
         "play_completion_deadline_tz",
     ]

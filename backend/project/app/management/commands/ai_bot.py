@@ -33,24 +33,38 @@ import time
 import anthropic
 import app.ai_bot as ai_bot
 import app.models
+import app.presence
 import django.db.models
 import django.utils.timezone
 from app.models.hand import AuctionError, PlayError
 from app.reference_client import BridgeClient, BridgeClientError
+from app.rules import HandTranscript, Seat
 from django.core.management.base import BaseCommand
-
-from bridge.seat import Seat
-from bridge.xscript import HandTranscript
 
 logger = logging.getLogger(__name__)
 
 
+def _auto_play_is_due(
+    hand: app.models.Hand, player: app.models.Player, *, now: datetime.datetime
+) -> bool:
+    """Whether an absent human's turn has timed out."""
+    if player.allow_bot_to_play_for_me:
+        return False
+
+    seconds = hand.board.tournament.auto_play_after_seconds
+    if seconds <= 0:
+        return False
+    if app.presence.is_online(player.pk):
+        return False
+    return (now - hand.last_action_time).total_seconds() >= seconds
+
+
 def get_next_hand(logger: logging.Logger | None = None) -> app.models.Hand | None:
-    """The oldest playable hand whose current seat is bot-controlled."""
+    """The oldest playable hand with a bot-controlled or timed-out current seat."""
     if logger is None:
         logger = logging.getLogger(__name__)
 
-    expression = django.db.models.Q(pk__in=[])
+    expression = django.db.models.Q(board__tournament__auto_play_after_seconds__gt=0)
     for direction in app.models.common.attribute_names:
         expression |= django.db.models.Q(**{f"{direction}__allow_bot_to_play_for_me": True})
 
@@ -64,6 +78,7 @@ def get_next_hand(logger: logging.Logger | None = None) -> app.models.Hand | Non
             is_complete=False,
             abandoned_because__isnull=True,
             board__tournament__completed_at__isnull=True,
+            board__tournament__paused_at__isnull=True,
             board__tournament__play_completion_deadline__gt=django.utils.timezone.now(),
         )
         .order_by("last_action_time")
@@ -71,6 +86,7 @@ def get_next_hand(logger: logging.Logger | None = None) -> app.models.Hand | Non
 
     # "manually" find the oldest hand whose current seat is controlled by the bot.  ideally we'd have the database do
     # this for us, rather than doing it here in Python; but it's not clear if that's possible.
+    now = django.utils.timezone.now()
     h: app.models.Hand
     for h in all_hands_with_bots:
         s = h.next_seat_to_call or h.next_seat_to_play
@@ -78,9 +94,16 @@ def get_next_hand(logger: logging.Logger | None = None) -> app.models.Hand | Non
         if s is None:
             continue
         player = h.player_who_controls_seat(s, right_this_second=False)
-        if not player.allow_bot_to_play_for_me:
-            continue
-        return h
+        if player.allow_bot_to_play_for_me:
+            return h
+        if _auto_play_is_due(h, player, now=now):
+            logger.info(
+                "%s: %s has been offline since %s; auto-playing their turn",
+                h,
+                player,
+                h.last_action_time,
+            )
+            return h
 
     return None
 
@@ -185,7 +208,8 @@ class Command(BaseCommand):
             # before any of the above means an API round-trip (often longer than
             # tempo_seconds on its own) counts *as* the wait instead of stacking on
             # top of a full tempo_seconds sleep. Only tops up whatever's left.
-            wait_for_tempo(hand)
+            if not _auto_play_is_due(hand, player, now=django.utils.timezone.now()):
+                wait_for_tempo(hand)
             if client is not None:
                 client.call(call.serialize(), explanation=call.explanation)
             else:
@@ -210,7 +234,8 @@ class Command(BaseCommand):
         legal = xscript.legal_cards(some_cards=[c for c in my_hand if c not in already_played])
 
         card, reason = ai_bot.decide_play(ai_client, xscript, play_seat, legal)
-        wait_for_tempo(hand)
+        if not _auto_play_is_due(hand, player, now=django.utils.timezone.now()):
+            wait_for_tempo(hand)
         if client is not None:
             client.play(str(card))
         else:

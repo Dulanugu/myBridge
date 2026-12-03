@@ -119,8 +119,8 @@ def test_standings_explain_artificial_scores_when_there_are_any(db: None) -> Non
     c = Client()
     content = c.get(reverse("app:tournament", args=[tour.pk])).content.decode()
 
-    assert "yielded no result" in content
-    assert ">Law 12</a>" in content, "the reader should be able to go and read it"
+    assert "没有结果" in content
+    assert ">规则第 12 条</a>" in content, "the reader should be able to go and read it"
     assert "Laws-of-Duplicate-Bridge.pdf#page=41" in content
 
 
@@ -131,7 +131,7 @@ def test_standings_say_nothing_about_law_12_when_everything_was_played(db: None)
     c = Client()
     content = c.get(reverse("app:tournament", args=[tour.pk])).content.decode()
 
-    assert "Percentage" in content, "the standings should be on the page at all"
+    assert "百分比" in content, "the standings should be on the page at all"
     assert "Law 12" not in content
 
 
@@ -170,7 +170,7 @@ def test_splitsville_warns_a_player_who_is_mid_tournament(usual_setup: Hand) -> 
     content = c.get(reverse("app:player", args=[seated.pk])).content.decode()
 
     assert "data-confirm=" in content
-    assert f"quits tournament #{tour.display_number}" in content
+    assert f"退出第{tour.display_number}场" in content
     assert "40%" in content
 
 
@@ -184,7 +184,7 @@ def test_splitsville_mentions_a_signup_they_would_lose(nobody_seated: None) -> N
     c.force_login(signed_up.user)
     content = c.get(reverse("app:player", args=[signed_up.pk])).content.decode()
 
-    assert f"signed up for tournament #{tour.display_number}" in content
+    assert f"已经报名第{tour.display_number}场" in content
     assert "40%" not in content, "nothing is forfeited yet; don't talk about scores"
 
 
@@ -201,7 +201,7 @@ def test_splitsville_does_not_nag_when_it_costs_nothing(
     c.force_login(unseated.user)
     content = c.get(reverse("app:player", args=[unseated.pk])).content.decode()
 
-    assert "Splitsville" in content, "the button should still be there"
+    assert "拆伙" in content, "the button should still be there"
     assert "data-confirm=" not in content
 
 

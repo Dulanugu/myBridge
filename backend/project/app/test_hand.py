@@ -567,7 +567,7 @@ def test_add_call_refuses_a_call_on_behalf_of_the_wrong_player(usual_setup: Hand
     assert on_turn is not None
     someone_else = next(p for p in h.players() if p != on_turn)
 
-    with pytest.raises(AuctionError, match="not .*'s turn to call"):
+    with pytest.raises(AuctionError, match="还没轮到 .* 叫牌"):
         h.add_call(call=libPass, player=someone_else)
     assert h.call_set.count() == 0
 
@@ -585,7 +585,7 @@ def test_add_play_refuses_a_card_the_player_does_not_hold(usual_setup: Hand) -> 
     on_lead = h.players_by_direction_letter[declarer.seat.lho().value]
     someone_else = next(p for p in h.players() if p != on_lead)
 
-    with pytest.raises(PlayError, match="don't hold"):
+    with pytest.raises(PlayError, match="你手里没有"):
         h.add_play_from_model_player(player=on_lead, card=someone_else.dealt_cards()[0])
     assert h.play_set.count() == 0
 

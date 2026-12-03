@@ -536,7 +536,7 @@ class PlayerListView(tables.SingleTableMixin, FilterView):
             and self.get_queryset().count() == 0
         ):
             context["create_synth_partner_button"] = SafeString(
-                """<button class="btn btn-primary" type="submit">Gimme synthetic partner, Yo</button>"""
+                """<button class="btn btn-primary" type="submit">给我配一个电脑搭档</button>"""
             )
             context["create_synth_partner_next"] = (
                 reverse("app:tournament-list") + "?open_for_signups=True"

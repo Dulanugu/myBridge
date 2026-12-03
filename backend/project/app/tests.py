@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 def test_we_gots_a_home_page(db: None):
     c = Client()
     response = c.get("/", follow=True)
-    assert b"Welcome" in response.content
+    assert "欢迎来到桥牌俱乐部" in response.content.decode()
 
 
 @pytest.fixture
@@ -233,7 +233,7 @@ def test_sending_lobby_messages(usual_setup: Hand) -> None:
     response = say_hey_from()
     match response.status_code:  # I'm honestly not sure which of these is correct :-|
         case 403:
-            assert response.content == b"<body>Go away, anonymous scoundrel</body>"
+            assert response.content == "<body>请先登录，并确认账号有牌手身份。</body>".encode()
         case 302:
             print(vars(response))
         case _:
@@ -274,7 +274,7 @@ def test_sending_player_messages(usual_setup: Hand, rf: RequestFactory, everybod
 
     response = hey_bob()
     assert response.status_code == 403  # client isn't authenticated
-    assert response.content == b"<body>Go away, anonymous scoundrel</body>"
+    assert response.content == "<body>请先登录，并确认账号有牌手身份。</body>".encode()
 
     response = hey_bob(sender_player=h.modPlayer_by_seat(libSeat.SOUTH))
     assert response.status_code == 403  # we're both at a table, so we can't talk

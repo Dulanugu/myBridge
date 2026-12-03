@@ -51,7 +51,7 @@ def logged_in_as_player_required(*, redirect=True):
 
             player = getattr(request.user, "player", None)
             if player is None:
-                msg = f"You ({request.user.username}) ain't no player, so you can't see whatever \"{view_function.__name__}\" would have shown you."
+                msg = f"账号 {request.user.username} 没有牌手身份，看不到这个页面。"
                 django_web_messages.add_message(
                     request,
                     django_web_messages.INFO,
@@ -62,7 +62,7 @@ def logged_in_as_player_required(*, redirect=True):
                     logger.debug(f"{player=}, and {redirect=}, so redirecting to {home=}")
                     return HttpResponseRedirect(home)
                 logger.debug(f"{player=}, and {redirect=}, so returning ye olde 403")
-                return Forbid("Go away, anonymous scoundrel")
+                return Forbid("请先登录，并确认账号有牌手身份。")
 
             last_login_dt = player.user.last_login
             if last_login_dt is None:

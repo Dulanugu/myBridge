@@ -21,18 +21,16 @@ from django_extensions.db.models import TimeStampedModel  # type: ignore [import
 from django_prometheus.models import ExportModelOperationsMixin  # type: ignore [import-untyped]
 
 import app.zh
+from app.rules import CBS, Auction, AuctionException, HandTranscript, Seat
+from app.rules import Bid as libBid
+from app.rules import Call as libCall
+from app.rules import Card as libCard
+from app.rules import Hand as libHand
+from app.rules import Player as libPlayer
+from app.rules import PlayError as libPlayError
+from app.rules import Table as libTable
 from app.sse_channels import SSEChannels
 from app.sse_events import SSEEventTypes, create_player_hand_event
-from bridge.auction import Auction, AuctionException
-from bridge.card import Card as libCard
-from bridge.contract import Bid as libBid
-from bridge.contract import Call as libCall
-from bridge.seat import Seat
-from bridge.table import Hand as libHand
-from bridge.table import Player as libPlayer
-from bridge.table import Table as libTable
-from bridge.xscript import CBS, HandTranscript
-from bridge.xscript import PlayError as libPlayError
 
 from ..utils import movements
 from .common import PRACTICE_BOARD_GROUP, attribute_names
@@ -468,12 +466,15 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
             msg = f"Hand {self} is abandoned: {self.abandoned_because}"
             raise AuctionError(msg)
 
+        if self.board.tournament.is_paused:
+            raise AuctionError("比赛已暂停，等裁判恢复后再叫牌。")
+
         self._check_for_expired_tournament()
         self._discard_cached_xscript_if_stale()
 
         whose_turn = self.player_who_may_call
         if whose_turn is None:
-            raise AuctionError("Nobody may call now")
+            raise AuctionError("现在不该任何人叫牌。")
 
         if player is not None and player != whose_turn:
             raise AuctionError(f"还没轮到 {player.name} 叫牌，现在该 {whose_turn.name}。")
@@ -511,11 +512,14 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
             msg = f"Hand {self} is abandoned: {self.abandoned_because}"
             raise PlayError(msg)
 
+        if self.board.tournament.is_paused:
+            raise PlayError("比赛已暂停，等裁判恢复后再出牌。")
+
         self._check_for_expired_tournament()
         self._discard_cached_xscript_if_stale()
 
         if self.next_seat_to_play is None:
-            msg = "Nobody may play now"
+            msg = "现在不该任何人出牌。"
             raise PlayError(msg)
 
         whose_turn = self.player_who_controls_seat(self.next_seat_to_play, right_this_second=True)

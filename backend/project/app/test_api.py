@@ -114,7 +114,7 @@ def test_ppv_not_seated(usual_setup: Hand):
     c.force_login(player.user)
     response = c.post(reverse("app:play-post"), data={"card": "C2"})
     assert response.status_code == 403
-    assert "not currently seated" in response.text
+    assert "现在不在牌桌上" in response.text
 
 
 def test_ppv_seated_but_not_my_turn(one_club_hand: Hand):
@@ -133,7 +133,7 @@ def test_ppv_seated_but_not_my_turn(one_club_hand: Hand):
     c.force_login(not_their_turn_player.user)
     response = c.post(reverse("app:play-post"), data={"card": east_cards_string[0:2]})
     assert response.status_code == 403
-    assert "turn to play" in response.text
+    assert "还没轮到" in response.text and "出牌" in response.text
 
 
 def test_ppv_invalid_card(one_club_hand: Hand):
@@ -146,7 +146,7 @@ def test_ppv_invalid_card(one_club_hand: Hand):
         reverse("app:play-post"), data={"card": "not really a serialized card at all"}
     )
     assert response.status_code == 403
-    assert "Cannot deserialize" in response.text
+    assert "无法识别这张牌" in response.text
 
 
 def test_ppv_my_turn_but_not_my_card(one_club_hand: Hand):
@@ -164,7 +164,7 @@ def test_ppv_my_turn_but_not_my_card(one_club_hand: Hand):
         headers={"accept": "application/json"},
     )
     assert response.status_code == 403
-    assert "don't hold" in response.text
+    assert "你手里没有" in response.text
 
 
 def test_ppv_not_following_suit(db: None):
@@ -178,6 +178,14 @@ def test_ppv_not_following_suit(db: None):
     # One that works
     assert hand.player_who_may_play.name == "Clint Eastwood"
 
+    # The `usual_setup` fixture leaves the bot switch on for the declarer, and
+    # `_bots_follow` would play dummy's card for them the moment East leads. Turn it
+    # off first so the next seat really is the human's to play badly.
+    declarer_player = hand.model_declarer
+    assert declarer_player is not None
+    declarer_player.allow_bot_to_play_for_me = False
+    declarer_player.save()
+
     c.force_login(hand.player_who_may_play.user)
     response = c.post(reverse("app:play-post"), data={"card": "C4"})
     assert response.status_code == 200
@@ -189,7 +197,7 @@ def test_ppv_not_following_suit(db: None):
 
     response = c.post(reverse("app:play-post"), data={"card": "D2"})
     assert response.status_code == 403
-    assert "cannot play" in response.text
+    assert "现在不能出" in response.text
 
 
 def test_ppv_cannot_play_before_auction_settles(usual_setup: Hand):
@@ -199,7 +207,7 @@ def test_ppv_cannot_play_before_auction_settles(usual_setup: Hand):
         c.force_login(p.user)
         response = c.post(reverse("app:play-post"), data={"card": "C4"})
         assert response.status_code == 403
-        assert "Nobody may play now" in response.text
+        assert "现在不该任何人出牌" in response.text
 
 
 def test_cpv_anonymous(usual_setup: Hand):
@@ -232,7 +240,7 @@ def test_cpv_not_seated(usual_setup: Hand):
     c.force_login(player.user)
     response = c.post(reverse("app:call-post"), data={"call": "pass"})
     assert response.status_code == 403
-    assert "not currently seated" in response.text
+    assert "现在不在牌桌上" in response.text
 
 
 def test_cpv_seated_but_not_my_turn(usual_setup: Hand):
@@ -249,7 +257,7 @@ def test_cpv_seated_but_not_my_turn(usual_setup: Hand):
 
     response = c.post(reverse("app:call-post"), data={"call": "pass"})
     assert response.status_code == 403
-    assert "turn to call" in response.text
+    assert "还没轮到" in response.text and "叫牌" in response.text
 
 
 def test_cpv_after_the_auction_is_over(usual_setup: Hand):
@@ -261,4 +269,4 @@ def test_cpv_after_the_auction_is_over(usual_setup: Hand):
     c.force_login(hand.North.user)
     response = c.post(reverse("app:call-post"), data={"call": "pass"})
     assert response.status_code == 403
-    assert "Nobody may call now" in response.text
+    assert "现在不该任何人叫牌" in response.text

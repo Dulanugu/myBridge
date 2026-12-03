@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{# 裁判台不自己变，靠刷新；所以不占浏览器那六个 SSE 连接之一。 #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% block title %}
+    裁判台
+{% endblock title %}
+{% block content %}
+    <h1>裁判台：比赛 #{{ tournament.display_number }}</h1>
+    <p class="text-body-secondary">
+        {{ tournament }}
+        {% if is_paused %}
+            <span class="badge text-bg-warning">已暂停</span>
+        {% else %}
+            <span class="badge text-bg-success">进行中</span>
+        {% endif %}
+    </p>
+    <div class="d-flex gap-2 mb-4">
+        {% if is_paused %}
+            <form method="post" action="{% url 'app:director-resume' pk=tournament.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-success" type="submit">恢复比赛</button>
+            </form>
+        {% else %}
+            <form method="post" action="{% url 'app:director-pause' pk=tournament.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-warning" type="submit" data-confirm="暂停期间谁都不能叫牌或出牌。确定吗？">
+                    暂停比赛
+                </button>
+            </form>
+        {% endif %}
+        <a class="btn btn-outline-secondary" href="{% url 'app:tournament' pk=tournament.pk %}">比赛页</a>
+    </div>
+    <h2 class="h4">牌局</h2>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">牌副</th>
+                    <th scope="col">桌</th>
+                    <th scope="col">四家</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">当前改分</th>
+                    <th scope="col">改分</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for hand in hands %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'app:hand-dispatch' pk=hand.pk %}">第 {{ hand.board.display_number }} 副</a>
+                        </td>
+                        <td>{{ hand.table_display_number }}</td>
+                        <td>
+                            北 {{ hand.North.name }} · 东 {{ hand.East.name }} · 南 {{ hand.South.name }} · 西 {{ hand.West.name }}
+                        </td>
+                        <td>
+                            {% if hand.is_abandoned %}
+                                <span class="badge text-bg-danger">作废</span>
+                                {% if hand.abandoned_because %}<div class="small">{{ hand.abandoned_because }}</div>{% endif %}
+                            {% elif hand.is_complete %}
+                                <span class="badge text-bg-secondary">已完成</span>
+                            {% else %}
+                                <span class="badge text-bg-info">进行中</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if hand.adjustment %}
+                                南北 {{ hand.adjustment.ns_percent }}% / 东西 {{ hand.adjustment.ew_percent }}%
+                                <div class="small text-body-secondary">{{ hand.adjustment.reason }}</div>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="post"
+                                  action="{% url 'app:director-adjust' pk=hand.pk %}"
+                                  class="d-flex flex-wrap gap-1">
+                                {% csrf_token %}
+                                <input class="form-control form-control-sm"
+                                       style="width: 5rem"
+                                       name="ns_percent"
+                                       aria-label="南北百分比"
+                                       value="{{ hand.ns_prefill }}" />
+                                <input class="form-control form-control-sm"
+                                       style="width: 5rem"
+                                       name="ew_percent"
+                                       aria-label="东西百分比"
+                                       value="{{ hand.ew_prefill }}" />
+                                <input class="form-control form-control-sm"
+                                       style="width: 9rem"
+                                       name="reason"
+                                       aria-label="原因"
+                                       placeholder="原因"
+                                       value="{{ hand.reason_prefill }}" />
+                                <button class="btn btn-sm btn-outline-primary" type="submit">改分</button>
+                            </form>
+                            {% if hand.adjustment %}
+                                <form method="post" action="{% url 'app:director-adjust' pk=hand.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="clear" />
+                                    <button class="btn btn-sm btn-link link-danger" type="submit">撤销改分</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6">这场比赛还没有牌局。</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <h2 class="h4">PBN</h2>
+    <p>
+        <a class="btn btn-outline-secondary"
+           href="{% url 'app:tournament-pbn' pk=tournament.pk %}">导出整场 PBN</a>
+    </p>
+    <form method="post"
+          action="{% url 'app:director-import-pbn' pk=tournament.pk %}"
+          enctype="multipart/form-data"
+          class="row g-2 mb-4">
+        {% csrf_token %}
+        <div class="col-md-2">
+            <input class="form-control" name="group" value="P" aria-label="牌副分组" />
+        </div>
+        <div class="col-md-5">
+            <input type="file" class="form-control" name="pbn_file" aria-label="PBN 文件" />
+        </div>
+        <div class="col-12">
+            <textarea class="form-control"
+                      name="pbn_text"
+                      rows="4"
+                      placeholder="也可以直接粘贴 PBN 文本"></textarea>
+        </div>
+        <div class="col-12">
+            <button class="btn btn-outline-primary" type="submit">导入 PBN</button>
+        </div>
+    </form>
+    <h2 class="h4">操作日志</h2>
+    <ul class="list-unstyled small">
+        {% for action in actions %}
+            <li>
+                {{ action.created_at }} · {{ action.get_kind_display }}
+                {% if action.actor %}· {{ action.actor.name }}{% endif %}
+                · {{ action.detail }}
+            </li>
+        {% empty %}
+            <li>还没有操作。</li>
+        {% endfor %}
+    </ul>
+{% endblock content %}

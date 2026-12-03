@@ -23,7 +23,11 @@
                 · 打于 {{ hand.last_action_time }} {{ hand.last_action_time|date:"e" }}
             </p>
         </div>
-        <div class="game-score">{{ score }}</div>
+        <div class="d-flex gap-2 align-items-center">
+            <a class="btn btn-sm btn-outline-secondary"
+               href="{% url 'app:hand-pbn' pk=hand.pk %}">下载 PBN</a>
+            <div class="game-score">{{ score }}</div>
+        </div>
     </header>
     {% include "hand-status-banner.html" %}
     {% if hand.is_abandoned %}

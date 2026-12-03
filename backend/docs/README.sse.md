@@ -112,6 +112,29 @@ notice a minute later. `pagehide` rather than `beforeunload`, because it fires o
 Safari and on the back/forward cache path. A page restored from that cache reloads,
 since its listeners are bound to a connection we closed.
 
+## Presence and timeout hosting
+
+The same connection doubles as a presence signal. `app/presence.py` keeps a 75-second
+cache key per player; `PresenceMiddleware` refreshes it on any authenticated request,
+and `SSEStreamLoggingMiddleware` refreshes it when the stream opens and on every
+keep-alive chunk (django-eventstream writes one every 20 seconds). Closing the page
+therefore leaves the key to expire naturally, which is deliberate: multiple tabs share
+the key, so a single close must not mark the player offline while another tab is open.
+
+`ai_bot` only plays for an absent human when both are true:
+
+- the player is not in the presence cache; and
+- `tournament.auto_play_after_seconds` has elapsed since `hand.last_action_time`.
+
+The default is 120 seconds; `0` disables automatic play. Synthetic seats and players
+who ticked "let the bot play for me" keep their existing unconditional path. If the
+cache itself fails, presence reports "online", because playing a card for someone who
+is watching is worse than waiting.
+
+This only happens while the `ai-bot` compose service is running. `just _deploy` starts
+it with `django`, `clock` and `notifier`; a `docker compose up -d django` by hand does
+not.
+
 ## When something isn't updating
 
 `app/middleware/sse_stream_log.py` logs every stream's open and close, with a reason, a

@@ -21,12 +21,11 @@ import datetime
 
 from app.models import Hand, Player, Tournament
 from app.models.tournament import _do_signup_expired_stuff
+from app.rules import Bid, Pass
 from django.contrib import auth
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
-
-from bridge.contract import Bid, Pass
 
 PAIRS = [
     ("Ella Fitzgerald", "Louis Armstrong"),

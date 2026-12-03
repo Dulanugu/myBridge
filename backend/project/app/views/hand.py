@@ -28,17 +28,16 @@ import app.readers
 import app.rendering
 import app.visibility
 import app.zh
-import bridge.seat
-import bridge.xscript
+from app import rules
 from app.models.common import attribute_names
 from app.models.types import PK
+from app.rules import Auction
 from app.views import Forbid, NotFound
 from app.views.misc import (
     AuthedHttpRequest,
     logged_in_as_player_required,
     make_tournament_filter_dropdown_list_items,
 )
-from bridge.auction import Auction
 
 if TYPE_CHECKING:
     import datetime
@@ -67,7 +66,7 @@ def _localize(stamp: datetime.datetime, zone_name: str | None = None) -> datetim
 def _seat_div_context(
     *,
     hand: app.models.Hand,
-    seat: bridge.seat.Seat,
+    seat: rules.seat.Seat,
     viewer: app.models.Player | None,
     viewer_may_control_this_seat: bool,
 ) -> dict[str, Any]:
@@ -128,7 +127,7 @@ def _players_west_first_context_for_hand(
 
 
 def _bidding_box_context_for_hand(*, hand: Hand, as_viewed_by: app.models.Player) -> dict[str, Any]:
-    display_bidding_box = hand.auction.status is bridge.auction.Auction.Incomplete
+    display_bidding_box = hand.auction.status is rules.auction.Auction.Incomplete
 
     disabled = True
 
@@ -166,11 +165,11 @@ SUIT_SYMBOL_BY_NAME = {
 RANK_LABEL_BY_VALUE = {11: "J", 12: "Q", 13: "K", 14: "A"}
 
 
-def _rank_label(card: bridge.card.Card) -> str:
+def _rank_label(card: rules.card.Card) -> str:
     return RANK_LABEL_BY_VALUE.get(int(card.rank.value), str(card.rank.value))
 
 
-def _card_face(card: bridge.card.Card) -> str:
+def _card_face(card: rules.card.Card) -> str:
     """A card's face: rank and suit in the corner, and a big pip in the middle.
 
     Cards overlap in a fan, so the corner is the part that has to stay readable.
@@ -191,7 +190,7 @@ def _card_count(all_four: AllFourSuitHoldings) -> int:
 
 
 def _card_to_html(
-    card: bridge.card.Card, *, as_button: bool, dim: bool = False
+    card: rules.card.Card, *, as_button: bool, dim: bool = False
 ) -> SafeString:
     """One playing card.  A button when the viewer may play it, a span when not."""
     suit = card.suit.name().lower()
@@ -231,14 +230,14 @@ def _get_card_html(
 
 def _three_by_three_trick_display_context_for_hand(
     hand: app.models.Hand,
-    xscript: bridge.xscript.HandTranscript,
+    xscript: rules.xscript.HandTranscript,
 ) -> dict[str, Any]:
     player_names_by_direction_letter = {
         letter: player.name for letter, player in hand.players_by_direction_letter.items()
     }
-    cards_by_direction_letter: dict[str, bridge.card.Card] = {}
+    cards_by_direction_letter: dict[str, rules.card.Card] = {}
 
-    lead_came_from: bridge.seat.Seat | None = None
+    lead_came_from: rules.seat.Seat | None = None
 
     winning_direction = None
 
@@ -250,7 +249,7 @@ def _three_by_three_trick_display_context_for_hand(
             cards_by_direction_letter[tt.seat.value] = tt.card
             if tt.winner:
                 winning_direction = tt.seat.value
-    elif isinstance(xscript.auction.status, bridge.contract.Contract):
+    elif isinstance(xscript.auction.status, rules.contract.Contract):
         lead_came_from = xscript.next_seat_to_play()
 
     def c(direction: str) -> str:
@@ -286,13 +285,13 @@ def _three_by_three_trick_display_context_for_hand(
     return {
         "three_by_three_trick_display": {
             "rows": [
-                ["", c(bridge.seat.Seat.NORTH.value), ""],
+                ["", c(rules.seat.Seat.NORTH.value), ""],
                 [
-                    c(bridge.seat.Seat.WEST.value),
+                    c(rules.seat.Seat.WEST.value),
                     f"<span>{arrow}</span>",
-                    c(bridge.seat.Seat.EAST.value),
+                    c(rules.seat.Seat.EAST.value),
                 ],
-                ["", c(bridge.seat.Seat.SOUTH.value), ""],
+                ["", c(rules.seat.Seat.SOUTH.value), ""],
             ],
         },
     }
@@ -312,7 +311,7 @@ def _three_by_three_HTML_for_trick(hand: app.models.Hand) -> str:
 def _hand_context_for_player(
     *,
     hand: app.models.Hand,
-    seat: bridge.seat.Seat,
+    seat: rules.seat.Seat,
     viewer: app.models.Player | None,
     viewer_may_control_this_seat: bool,
 ) -> dict[str, Any]:
@@ -328,7 +327,7 @@ def _hand_context_for_player(
 def _hand_HTML_for_seat(
     *,
     hand: app.models.Hand,
-    seat: bridge.seat.Seat,
+    seat: rules.seat.Seat,
     viewer: app.models.Player | None,
     viewer_may_control_this_seat: bool,
 ) -> str:
@@ -357,15 +356,15 @@ def _four_hands_context_for_hand(
     *,
     as_viewed_by: app.models.Player | None = None,
     hand: app.models.Hand,
-    xscript: bridge.xscript.HandTranscript | None = None,
+    xscript: rules.xscript.HandTranscript | None = None,
     as_dealt: bool = False,
 ) -> dict[str, Any]:
     skel = app.readers.get_display_skeleton(hand=hand, as_dealt=as_dealt)
 
     cards_by_direction_display = {}
-    libSeat: bridge.seat.Seat
+    libSeat: rules.seat.Seat
 
-    viewers_seat: bridge.seat.Seat | None = None
+    viewers_seat: rules.seat.Seat | None = None
     for libSeat, suitholdings in skel.items():
         this_seats_player = hand.modPlayer_by_seat(libSeat)
 
@@ -428,15 +427,15 @@ def _four_hands_context_for_hand(
 
 def bidding_box_buttons(
     *,
-    auction: bridge.auction.Auction,
+    auction: rules.auction.Auction,
     call_post_endpoint: str,
     disabled_because_out_of_turn=False,
 ) -> SafeString:
-    assert isinstance(auction, bridge.auction.Auction)
+    assert isinstance(auction, rules.auction.Auction)
 
     legal_calls = auction.legal_calls()
 
-    def buttonize(*, call: bridge.contract.Call, active=True):
+    def buttonize(*, call: rules.contract.Call, active=True):
         class_ = "bid-btn"
         text = app.zh.call_text(call.str_for_bidding_box())
 
@@ -463,8 +462,8 @@ def bidding_box_buttons(
     rows = []
     bids_by_level = [
         [
-            bridge.contract.Bid(level=level, denomination=denomination)
-            for denomination in [*list(bridge.card.Suit), None]
+            rules.contract.Bid(level=level, denomination=denomination)
+            for denomination in [*list(rules.card.Suit), None]
         ]
         for level in range(1, 8)
     ]
@@ -485,9 +484,9 @@ def bidding_box_buttons(
 
     top_button_group = """<div class="bid-row bid-row--calls">"""
     for call in (
-        bridge.contract.Pass,
-        bridge.contract.Double,
-        bridge.contract.Redouble,
+        rules.contract.Pass,
+        rules.contract.Double,
+        rules.contract.Redouble,
     ):
         active = call in legal_calls
 
@@ -506,8 +505,19 @@ def hand_dispatch_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     response.
     """
     hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    viewer = _player_of(request)
 
-    access = app.visibility.hand_access(hand=hand, viewer=_player_of(request))
+    if viewer is not None and viewer.is_director:
+        app.models.record_director_action(
+            actor=viewer,
+            kind=app.models.DirectorAction.KIND_VIEW_HAND,
+            tournament=hand.board.tournament,
+            hand=hand,
+            detail=f"查看第 {hand.board.display_number} 副（桌 {hand.table_display_number}）",
+            dedupe_seconds=300,
+        )
+
+    access = app.visibility.hand_access(hand=hand, viewer=viewer)
 
     if access.mode is app.visibility.HandViewMode.forbidden:
         return Custom403(request, access.explanation)
@@ -652,14 +662,12 @@ def hand_serialized_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
                 # already turns that case away, but this does not depend on it.
                 seat = app.visibility.seat_of_viewer_at_hand(hand=hand, viewer=player)
                 if seat is None:
-                    return Forbid("You didn't play this hand")
+                    return Forbid("你没打过这局，所以看不到。")
                 xscript = hand.get_xscript().as_viewed_by(seat)
             case app.visibility.CardVisibility.everything:
                 xscript = hand.get_xscript()
             case _:
-                return Forbid(
-                    "You are not allowed to see neither squat, zip, nada, nor bupkis",
-                )
+                return Forbid("你没有权限查看这局。")
 
     context = {
         "board": hand.board.display_number,
@@ -770,7 +778,7 @@ def hand_xscript_updates_view(request, pk: PK, calls: int, plays: PK) -> HttpRes
     assert player is not None
 
     if player not in hand.players_by_direction_letter.values():
-        return Forbid("You're not at that table")
+        return Forbid("你不在这一桌。")
 
     whats_new = app.readers.get_xscript_updates(hand=hand, num_calls=calls, num_plays=plays)
     return HttpResponse(json.dumps(whats_new), headers={"Content-Type": "text/json"})
@@ -780,7 +788,7 @@ def hand_xscript_updates_view(request, pk: PK, calls: int, plays: PK) -> HttpRes
 @logged_in_as_player_required()
 def open_access_toggle_view(request: AuthedHttpRequest, hand_pk: PK) -> HttpResponse:
     if settings.DEPLOYMENT_ENVIRONMENT == "production":
-        return NotFound("Geez I dunno what you're talking about")
+        return NotFound("没找到你要的内容。")
 
     hand: app.models.Hand = get_object_or_404(app.models.Hand, pk=hand_pk)
 

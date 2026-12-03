@@ -25,7 +25,12 @@ from .views.hand import (
     hand_xscript_updates_view,
     open_access_toggle_view,
 )
+from .views.pbn import hand_pbn_view, import_pbn_view, tournament_pbn_view
 from .views.tournament import (
+    director_adjust_view,
+    director_dashboard_view,
+    director_pause_view,
+    director_resume_view,
     new_tournament_view,
     tournament_list_view,
     tournament_signup_view,
@@ -50,6 +55,7 @@ urlpatterns = [
     ),
     path("hand/<int:pk>/", hand_dispatch_view, name="hand-dispatch"),
     path("hand/<int:pk>/leave/", hand_leave_view, name="hand-leave"),
+    path("hand/<int:pk>/pbn/", hand_pbn_view, name="hand-pbn"),
     path(
         "hand/<int:pk>/updates/<int:calls>/<int:plays>/",
         hand_xscript_updates_view,
@@ -95,5 +101,27 @@ urlpatterns = [
         "tournament/void-signup-deadline/<int:pk>",
         tournament_void_signup_deadline_view,
         name="tournament-void-signup-deadline",
+    ),
+    path(
+        "tournament/<int:pk>/director/",
+        director_dashboard_view,
+        name="director-dashboard",
+    ),
+    path(
+        "tournament/<int:pk>/director/pause/",
+        director_pause_view,
+        name="director-pause",
+    ),
+    path(
+        "tournament/<int:pk>/director/resume/",
+        director_resume_view,
+        name="director-resume",
+    ),
+    path("hand/<int:pk>/director/adjust/", director_adjust_view, name="director-adjust"),
+    path("tournament/<int:pk>/pbn/", tournament_pbn_view, name="tournament-pbn"),
+    path(
+        "tournament/<int:pk>/director/import-pbn/",
+        import_pbn_view,
+        name="director-import-pbn",
     ),
 ]

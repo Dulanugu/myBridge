@@ -44,8 +44,16 @@
                     {{ speed_things_up_button }}
                 </form>
             {% endif %}
+            {% if can_direct %}
+                <a class="btn btn-sm btn-outline-warning"
+                   href="{% url 'app:director-dashboard' pk=tournament.pk %}">裁判台</a>
+            {% endif %}
         </div>
     </header>
+
+    {% if is_paused %}
+        <div class="alert alert-warning">比赛已由裁判暂停，恢复前谁都不能叫牌或出牌。</div>
+    {% endif %}
 
     {% ifexists movement_headers %}
         <section class="panel">
@@ -82,6 +90,7 @@
             <div class="d-flex gap-3 mt-2">
                 <a href="{% url 'app:board-list' %}?tournament__display_number={{ tournament.display_number }}">这副比赛的所有牌副</a>
                 <a href="{% url 'app:hand-list' %}?board__tournament__display_number={{ tournament.display_number }}">所有牌局</a>
+                <a href="{% url 'app:tournament-pbn' pk=tournament.pk %}">导出 PBN</a>
             </div>
         </section>
     {% elif tournament.status_str == "OpenForSignup" %}

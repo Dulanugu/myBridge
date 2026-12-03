@@ -60,7 +60,7 @@ def test_dummy_checkbox_updates_when_contract_determined(usual_setup: Hand) -> N
         assert html_call.kwargs["event_type"] == SSEEventTypes.BOT_CHECKBOX
         html_content = html_call.kwargs["data"]
         assert "disabled" in html_content, "Checkbox should be disabled for dummy"
-        assert "dummy" in html_content.lower(), "Should indicate this is dummy"
+        assert "明手" in html_content, "Should indicate this is dummy"
 
 
 @pytest.mark.django_db

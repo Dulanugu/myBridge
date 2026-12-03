@@ -84,11 +84,11 @@ def test_a_refusal_explains_itself(setup: Tournament) -> None:
 
     refused = app.visibility.hand_access(hand=hand, viewer=stranger)
     assert refused.mode is HandViewMode.forbidden
-    assert "never seen board" in refused.explanation
+    assert "没打过第" in refused.explanation
 
     anonymous = app.visibility.hand_access(hand=hand, viewer=None)
     assert anonymous.mode is HandViewMode.forbidden
-    assert "Anonymous" in anonymous.explanation
+    assert "未登录的访客" in anonymous.explanation
 
     allowed = app.visibility.hand_access(hand=hand, viewer=hand.North)
     assert allowed.mode is not HandViewMode.forbidden

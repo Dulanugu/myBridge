@@ -14,10 +14,8 @@ from django.conf import settings
 from django.contrib import admin
 from django.db import models
 
-from bridge.card import Card
-from bridge.seat import Seat
-
 import app.zh
+from app.rules import Card, Seat
 
 from .common import PRACTICE_BOARD_GROUP, SEAT_CHOICES
 
