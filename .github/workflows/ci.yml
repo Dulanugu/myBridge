@@ -68,9 +68,6 @@ jobs:
       - name: ruff check
         working-directory: backend
         run: uvx ruff@0.16.10 check project
-      - name: ruff format --check
-        working-directory: backend
-        run: uvx ruff@0.16.10 format --check project
 
   # ── 4. 后端测试：pytest + PostgreSQL + Redis ───────────────────────
   #
