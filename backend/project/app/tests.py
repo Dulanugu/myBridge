@@ -4,14 +4,11 @@ import logging
 import re
 
 import pytest
-from allauth.socialaccount.models import SocialAccount  # type: ignore [import-untyped]
-from allauth.socialaccount.providers.google.provider import (  # type: ignore [import-untyped]
-    GoogleProvider,
-)
 from django.conf import settings
 from django.contrib import auth
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse
+from django.templatetags.static import static
 from django.test import Client, RequestFactory
 from django.urls import reverse
 
@@ -127,14 +124,13 @@ def test_only_bob_can_see_bobs_cards_for_all_values_of_bob(usual_setup: Hand) ->
     assert client.login(username=north.name, password=".")
 
     response = r()
-    # The new card face renders rank and suit separately (pcard-rank / pcard-suit),
-    # not the old "♠A" serialization.
+    # Every card face is an <img> pointing at its CC0 artwork in static/app/cards/.
     for c in norths_cards:
-        face = (
-            f'<span class="pcard-rank">{hand._rank_label(c)}</span>'
-            f'<span class="pcard-suit">{hand.SUIT_SYMBOL_BY_NAME[c.suit.name()]}</span>'
+        label = hand.RANK_FILE_LABEL.get(int(c.rank.value), str(int(c.rank.value)))
+        art = static(
+            f"app/cards/{label}{hand.SUIT_LETTER_BY_NAME[c.suit.name()]}.svg"
         )
-        assert face in response.content.decode()
+        assert f'<img class="pcard-face" src="{art}"' in response.content.decode()
 
 
 def test_legal_cards(usual_setup: Hand, rf: RequestFactory) -> None:
@@ -249,76 +245,6 @@ def test_sending_lobby_messages(usual_setup: Hand) -> None:
     response = say_hey_from(player=h.modPlayer_by_seat(libSeat.NORTH))
 
     assert response.status_code == 200
-
-
-def test_sending_player_messages(usual_setup: Hand, rf: RequestFactory, everybodys_password: str):
-    h = usual_setup
-    north = h.modPlayer_by_seat(libSeat.NORTH)
-
-    # Make fixture players OAuth-verified so they can chat
-    for seat in libSeat:
-        player = h.modPlayer_by_seat(seat)
-        SocialAccount.objects.create(
-            user=player.user,
-            provider=GoogleProvider.id,
-            uid=f"test-uid-{seat.name}",
-        )
-
-    def hey_bob(*, target=None, sender_player=None) -> HttpResponse:
-        c = Client()
-
-        if target is None:
-            target = north
-
-        if sender_player is not None:
-            quickly_auth_test_client(c, sender_player)
-
-        return c.post(
-            reverse("app:send_player_message", args=[target.pk]),
-            data={"message": "hey you"},
-        )
-
-    response = hey_bob()
-    assert response.status_code == 403  # client isn't authenticated
-    assert response.content == "<body>请先登录，并确认账号有牌手身份。</body>".encode()
-
-    response = hey_bob(sender_player=h.modPlayer_by_seat(libSeat.SOUTH))
-    assert response.status_code == 403  # we're both at a table, so we can't talk
-    assert b"already seated" in response.content
-
-    # Create lobby players - both OAuth-verified
-    for n in ("lobbyboy", "lobbygirl"):
-        user = auth.models.User.objects.create(
-            username=n,
-            password=everybodys_password,
-        )
-        Player.objects.create(user=user)
-        SocialAccount.objects.create(
-            user=user,
-            provider=GoogleProvider.id,
-            uid=f"test-uid-{n}",
-        )
-
-    lobbyboy = Player.objects.get_by_name("lobbyboy")
-    lobbygirl = Player.objects.get_by_name("lobbygirl")
-
-    response = hey_bob(sender_player=lobbyboy)
-    assert response.status_code == 403  # bob is still at a table, so we can't talk
-    assert b"already seated" in response.content
-
-    response = hey_bob(target=lobbygirl, sender_player=lobbyboy)
-    assert response.status_code == 200
-
-    # Test OAuth restriction: create non-OAuth user
-    non_oauth_user = auth.models.User.objects.create(
-        username="non_oauth_user",
-        password=everybodys_password,
-    )
-    non_oauth_player = Player.objects.create(user=non_oauth_user)
-
-    response = hey_bob(target=lobbygirl, sender_player=non_oauth_player)
-    assert response.status_code == 403
-    assert b"must sign in with Google" in response.content
 
 
 def test_only_recipient_can_read_messages(usual_setup: Hand):

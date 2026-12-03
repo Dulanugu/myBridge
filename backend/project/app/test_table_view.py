@@ -9,7 +9,9 @@ from bridge.seat import Seat
 
 from .models import Hand
 from .testutils import set_auction_to
-from .views.hand import SUIT_SYMBOL_BY_NAME, _hand_HTML_for_seat, _rank_label
+from django.templatetags.static import static
+
+from .views.hand import RANK_FILE_LABEL, SUIT_LETTER_BY_NAME, _hand_HTML_for_seat
 
 
 def test_table_display_skeleton(usual_setup: Hand) -> None:
@@ -169,9 +171,14 @@ def test_pushed_seat_html_hides_cards_from_everyone_but_their_owner(usual_setup:
     north = h.players_by_direction_letter["N"]
     east = h.players_by_direction_letter["E"]
     one_of_norths_cards = h.board.cards_for_direction_letter("N")[0]
+    # Card faces are <img> tags pointing at the CC0 artwork in static/app/cards/.
+    card_label = RANK_FILE_LABEL.get(
+        int(one_of_norths_cards.rank.value), str(int(one_of_norths_cards.rank.value))
+    )
     visible_face = (
-        f'<span class="pcard-rank">{_rank_label(one_of_norths_cards)}</span>'
-        f'<span class="pcard-suit">{SUIT_SYMBOL_BY_NAME[one_of_norths_cards.suit.name()]}</span>'
+        f'<img class="pcard-face" src="'
+        f"{static(f'app/cards/{card_label}{SUIT_LETTER_BY_NAME[one_of_norths_cards.suit.name()]}.svg')}"
+        f'"'
     )
 
     for viewer, expected_to_see in ((north, True), (east, False)):

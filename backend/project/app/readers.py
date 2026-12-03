@@ -375,16 +375,10 @@ def get_chat_disabled_explanation(
 ) -> str | None:
     """Explain why `sender` may not chat with `recipient`, or None if they may.
 
-    Both players must have verified via Google OAuth. A player may always talk to
-    themselves (if OAuth-verified), but neither party may be seated at a hand.
+    This deployment has no Google sign-in, so any player may chat; the only rule
+    left is that neither party may be seated at a hand.  A player may always talk
+    to themselves.
     """
-    if not sender.is_oauth_verified:
-        return "You must sign in with Google to use chat"
-    if not recipient.is_oauth_verified:
-        return f"{recipient.name} hasn't signed in with Google, so you can't chat with them"
-
-    # You can always mumble to yourself ... if you're OAuthed.  (Otherwise you'd use my bridge server as your own
-    # private cloud storage.)
     if sender == recipient:
         return None
 

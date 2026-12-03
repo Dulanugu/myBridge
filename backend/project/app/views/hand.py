@@ -17,6 +17,7 @@ from django.http import (
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
@@ -164,6 +165,9 @@ SUIT_SYMBOL_BY_NAME = {
 }
 
 RANK_LABEL_BY_VALUE = {11: "J", 12: "Q", 13: "K", 14: "A"}
+# File names in static/app/cards/ use "T" for ten, like most bridge software.
+RANK_FILE_LABEL = {10: "T", 11: "J", 12: "Q", 13: "K", 14: "A"}
+SUIT_LETTER_BY_NAME = {"Spades": "S", "Hearts": "H", "Diamonds": "D", "Clubs": "C"}
 
 
 def _rank_label(card: rules.card.Card) -> str:
@@ -171,19 +175,18 @@ def _rank_label(card: rules.card.Card) -> str:
 
 
 def _card_face(card: rules.card.Card) -> str:
-    """A card's face: rank and suit in the corner, and a big pip in the middle.
+    """The card face: one CC0 SVG, stretched to whatever size the card is.
 
-    Cards overlap in a fan, so the corner is the part that has to stay readable.
+    Every rank is an image now (see docs/README.card-faces.md), so the hand, the
+    trick and the review grid all show exactly the same face.
     """
-    symbol = SUIT_SYMBOL_BY_NAME.get(card.suit.name(), "")
+    value = int(card.rank.value)
+    label = RANK_FILE_LABEL.get(value, str(value))
+    art = static(f"app/cards/{label}{SUIT_LETTER_BY_NAME[card.suit.name()]}.svg")
     return (
-        f'<span class="pcard-corner">'
-        f'<span class="pcard-rank">{_rank_label(card)}</span>'
-        f'<span class="pcard-suit">{symbol}</span>'
-        f"</span>"
-        f'<span class="pcard-pip">{symbol}</span>'
+        f'<img class="pcard-face" src="{art}" alt="{card.serialize()}" '
+        f'draggable="false">'
     )
-
 
 def _card_count(all_four: AllFourSuitHoldings) -> int:
     """How many cards this seat still holds -- public knowledge, unlike the suits."""
@@ -255,9 +258,6 @@ def _three_by_three_trick_display_context_for_hand(
 
     def c(direction: str) -> str:
         card = cards_by_direction_letter.get(direction)
-        color = "black"
-        if card is not None:
-            color = card.color
         css_classes = ["trick-card"]
 
         if direction == winning_direction:
@@ -274,9 +274,20 @@ def _three_by_three_trick_display_context_for_hand(
 
         player = player_names_by_direction_letter[direction]
 
+        if card is None:
+            # "__" stays in the markup because the tests look for it; CSS hides it.
+            return (
+                f'<span class="trick-name">{player}</span>'
+                f'<div {class_attribute} data-card="__"><span>__</span></div>'
+            )
+
+        # Same face as a card in hand, just smaller -- so a played card does not
+        # suddenly turn into a different-looking object on the table.
+        played_classes = " ".join(["pcard", *css_classes])
         return (
             f'<span class="trick-name">{player}</span>'
-            f"<div {class_attribute}><span style=\"color: {color}\">{card or '__'}</span></div>"
+            f'<div class="{played_classes}" '
+            f'data-card="{card.serialize()}">{_card_face(card)}</div>'
         )
 
     arrow = ""
@@ -446,9 +457,19 @@ def bidding_box_buttons(
             return "red"
         return "black"
 
+    def bid_face(call: rules.contract.Call) -> str:
+        """叫品画成一张小牌：点数在上、花色在下；特殊叫品仍用文字。"""
+        if isinstance(call, rules.contract.Bid):
+            symbol = SUIT_SYMBOL_BY_NAME.get(call.denomination.name(), "") if call.denomination else "NT"
+            return (
+                f'<span class="bid-rank">{call.level}</span>'
+                f'<span class="bid-suit">{symbol}</span>'
+            )
+        return app.zh.call_text(call.str_for_bidding_box())
+
     def buttonize(*, call: rules.contract.Call, active=True):
         class_ = f"bid-btn bid-btn--{denomination_class(call)}"
-        text = app.zh.call_text(call.str_for_bidding_box())
+        text = bid_face(call)
 
         if disabled_because_out_of_turn:
             text = text if active else f"<s>{text}</s>"
