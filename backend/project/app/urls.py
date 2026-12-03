@@ -101,11 +101,7 @@ urlpatterns = [
     path("players/", player.PlayerListView.as_view(), name="players"),
     path("robots.txt", robots_dot_txt, name="robots.txt"),
     path("send_lobby_message/", lobby.send_lobby_message, name="send_lobby_message"),
-    path(
-        "send_player_message/<recipient_pk>",
-        player.send_player_message,
-        name="send_player_message",
-    ),
+
     path("signup/", signup_view, name="signup"),
     path("tournaments.rss/", CompletedTournamentsFeed(), name="tournaments-rss"),
     path("tournament/", tournament_list_view, name="tournament-list"),
