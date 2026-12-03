@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{# 房间页只在等人和开赛时看；开赛后玩家会被带去牌桌，所以不需要 SSE。 #}
+{% block sse_connection %}
+{% endblock sse_connection %}
+{% block title %}
+    房间 {{ code }}
+{% endblock title %}
+{% block content %}
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">
+                房间 <span class="pill">{{ code }}</span>
+            </h1>
+            <p class="page-sub">
+                {% if is_started %}
+                    已开赛。
+                {% else %}
+                    两对（4 个人）到齐后点「开赛」，每人发 3 副牌。
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            {% if not is_started %}
+                <form method="post"
+                      action="{% url 'app:room-leave' code=code %}"
+                      class="m-0">
+                    {% csrf_token %}
+                    <button class="btn btn-sm btn-outline-secondary" type="submit">离开房间</button>
+                </form>
+            {% endif %}
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'app:lobby' %}">回大厅</a>
+        </div>
+    </header>
+
+    {% if is_paused %}
+        <div class="alert alert-warning">比赛已由裁判暂停，恢复前谁都不能叫牌或出牌。</div>
+    {% endif %}
+
+    {% if not is_started %}
+        <section class="panel">
+            <div class="panel-title">邀请同事</div>
+            <p class="page-sub">把房间号或下面的链接发给要一起打的同事：</p>
+            <div class="d-flex gap-2 flex-wrap">
+                <input class="form-control"
+                       style="max-width: 8rem"
+                       readonly
+                       value="{{ code }}" />
+                <input class="form-control"
+                       style="max-width: 36rem"
+                       readonly
+                       value="{{ invite_url }}" />
+            </div>
+        </section>
+    {% endif %}
+
+    <section class="panel">
+        <div class="panel-title">人（{{ humans }} 人，{{ pairs|length }} / {{ capacity }} 对）</div>
+        {% if pairs %}
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col">一位</th>
+                            <th scope="col">一位</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for pair in pairs %}
+                            <tr>
+                                <td>
+                                    {{ pair.player.name }}
+                                    {% if pair.player.synthetic %}<span class="pill pill--muted">电脑</span>{% endif %}
+                                </td>
+                                <td>
+                                    {{ pair.partner.name }}
+                                    {% if pair.partner.synthetic %}<span class="pill pill--muted">电脑</span>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="page-sub mb-0">还没有人。把房间号发出去吧。</p>
+        {% endif %}
+    </section>
+
+    <section class="panel">
+        <div class="panel-title">开赛</div>
+        {% if is_started %}
+            <p class="page-sub">
+                比赛已经开始。
+                {% if hands %}
+                    牌副：
+                    {% for hand in hands %}
+                        <a href="{% url 'app:hand-dispatch' pk=hand.pk %}">第 {{ hand.board.display_number }} 副</a>
+                        {% if not forloop.last %} · {% endif %}
+                    {% endfor %}
+                {% endif %}
+            </p>
+        {% elif can_start %}
+            <form method="post" action="{% url 'app:room-start' code=code %}" class="m-0">
+                {% csrf_token %}
+                <button class="btn btn-primary" type="submit">开赛</button>
+            </form>
+        {% else %}
+            <p class="page-sub mb-0">还差 {{ missing_pairs }} 对牌手。</p>
+        {% endif %}
+    </section>
+{% endblock content %}

@@ -4,6 +4,7 @@ import collections
 import datetime
 import logging
 import operator
+import secrets
 from typing import TYPE_CHECKING, Literal
 
 from django.contrib import admin
@@ -53,6 +54,17 @@ class NoPairs(Exception):
 
 
 WAY_DISTANT_PLAY_COMPLETION_DEADLINE = datetime.datetime.max.replace(tzinfo=datetime.UTC)
+
+# 房间邀请码。去掉了容易看错的 0/O、1/I，只有 32 个字符。
+ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+ROOM_CODE_LENGTH = 6
+
+# 私人房间不会自动开赛，等房主点“开赛”。这个期限只是兜底，免得房间永远挂着。
+PRIVATE_ROOM_SIGNUP_WINDOW = datetime.timedelta(days=365)
+
+
+def new_room_code() -> str:
+    return "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(ROOM_CODE_LENGTH))
 
 
 def _do_signup_expired_stuff(tour: "Tournament") -> None:
@@ -213,7 +225,31 @@ class TournamentManager(models.Manager):
             return rv
 
     def open_for_signups(self) -> models.QuerySet:
-        return self.incompletes().filter(signup_deadline__gte=timezone.now())
+        """Public tournaments only: private rooms are joined by invite code."""
+        return self.incompletes().filter(
+            is_private=False, signup_deadline__gte=timezone.now()
+        )
+
+    def create_private_room(self, **kwargs) -> Tournament:
+        """A room a small group starts by hand, instead of on a deadline.
+
+        Private rooms never appear in the lobby or in the "new tournament" flow;
+        they are found by invite code.  They keep a far-away signup deadline so
+        the clock doesn't start them (and fill them with bots) while people are
+        still arriving; `room_start_view` starts them explicitly.
+        """
+        kwargs.setdefault(
+            "signup_deadline", timezone.now() + PRIVATE_ROOM_SIGNUP_WINDOW
+        )
+        with transaction.atomic():
+            for _ in range(20):
+                code = new_room_code()
+                if not self.filter(join_code=code).exists():
+                    rv = self.create(is_private=True, join_code=code, **kwargs)
+                    logger.info("Created private room %s (%s)", code, rv)
+                    return rv
+        msg = "Could not find an unused room code; something is very wrong"
+        raise RuntimeError(msg)
 
     def get_or_create_tournament_open_for_signups(
         self, **creation_kwargs
@@ -221,7 +257,7 @@ class TournamentManager(models.Manager):
         with transaction.atomic():
             now = timezone.now()
             incomplete_and_open_tournaments_qs = self.incompletes().filter(
-                models.Q(signup_deadline__gte=now)
+                models.Q(signup_deadline__gte=now), is_private=False
             )
 
             logger.debug(f"{now=} {incomplete_and_open_tournaments_qs=}")
@@ -262,6 +298,18 @@ class Tournament(models.Model):
     boards_per_round_per_table = models.PositiveSmallIntegerField(default=3)
 
     completed_at = models.DateTimeField(null=True, blank=True)
+
+    is_private = models.BooleanField(
+        default=False,
+        db_comment="Private rooms are joined by invite code and never listed publicly.",
+    )
+    join_code = models.CharField(
+        max_length=12,
+        unique=True,
+        null=True,
+        blank=True,
+        db_comment="Invite code for a private room; NULL for public tournaments.",
+    )
 
     display_number = models.SmallIntegerField(unique=True)
 

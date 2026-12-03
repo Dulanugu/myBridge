@@ -138,6 +138,11 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
     viewer: app.models.Player | None = getattr(request.user, "player", None)
 
     t: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    if t.is_private and not t.is_complete:
+        # 私人房间有自己的页面（邀请码、座位、开赛按钮）。
+        return HttpResponseRedirect(
+            reverse("app:room", kwargs={"code": t.join_code})
+        )
     context = {
         "tournament": t,
         "button": "",
@@ -255,7 +260,7 @@ def tournament_list_view(request: AuthedHttpRequest) -> TemplateResponse:
 
     BROWN = Value("background-color: sandybrown;")
     WHITE = Value("background-color: white;")
-    all_ = app.models.Tournament.objects.order_by(
+    all_ = app.models.Tournament.objects.filter(is_private=False).order_by(
         django.db.models.F("signup_deadline").desc(nulls_last=True)
     ).annotate(
         signup_deadline_style=Case(When(signup_deadline__lt=now, then=BROWN), default=WHITE),
@@ -300,6 +305,8 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
 @logged_in_as_player_required()
 def tournament_void_signup_deadline_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     t: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    if t.is_private:
+        return Forbid("私人房间没有“提前开赛”，请在房间页点“开赛”。")
     logger.debug(
         "%s",
         f"#{t.display_number} {t.is_complete=} {t.signup_deadline=} {t.signup_deadline_has_passed()=}",

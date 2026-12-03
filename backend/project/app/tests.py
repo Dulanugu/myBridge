@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 def test_we_gots_a_home_page(db: None):
     c = Client()
     response = c.get("/", follow=True)
-    assert "欢迎来到桥牌俱乐部" in response.content.decode()
+    assert "内部桥牌平台" in response.content.decode()
 
 
 @pytest.fixture
@@ -127,8 +127,14 @@ def test_only_bob_can_see_bobs_cards_for_all_values_of_bob(usual_setup: Hand) ->
     assert client.login(username=north.name, password=".")
 
     response = r()
+    # The new card face renders rank and suit separately (pcard-rank / pcard-suit),
+    # not the old "♠A" serialization.
     for c in norths_cards:
-        assert c.serialize() in response.content.decode()
+        face = (
+            f'<span class="pcard-rank">{hand._rank_label(c)}</span>'
+            f'<span class="pcard-suit">{hand.SUIT_SYMBOL_BY_NAME[c.suit.name()]}</span>'
+        )
+        assert face in response.content.decode()
 
 
 def test_legal_cards(usual_setup: Hand, rf: RequestFactory) -> None:

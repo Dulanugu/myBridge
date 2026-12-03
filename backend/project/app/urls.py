@@ -26,6 +26,13 @@ from .views.hand import (
     open_access_toggle_view,
 )
 from .views.pbn import hand_pbn_view, import_pbn_view, tournament_pbn_view
+from .views.rooms import (
+    room_create_view,
+    room_join_view,
+    room_leave_view,
+    room_start_view,
+    room_view,
+)
 from .views.tournament import (
     director_adjust_view,
     director_dashboard_view,
@@ -64,6 +71,11 @@ urlpatterns = [
     path("serialized/hand/<int:pk>/", hand_serialized_view, name="serialized-hand-detail"),
     path("hand/<hand_pk>/open-access-toggle/", open_access_toggle_view, name="open-access-toggle"),
     path("lobby/", lobby.lobby, name="lobby"),
+    path("rooms/new/", room_create_view, name="room-create"),
+    path("rooms/join/", room_join_view, name="room-join"),
+    path("room/<str:code>/", room_view, name="room"),
+    path("room/<str:code>/start/", room_start_view, name="room-start"),
+    path("room/<str:code>/leave/", room_leave_view, name="room-leave"),
     path("login/", login.login_view, name="login"),
     path("play/", table.details.play_post_view, name="play-post"),
     path("table/", table.details.sekrit_test_forms_view, name="sekrit-test-forms"),

@@ -49,6 +49,7 @@ docker compose up -d --build              # 首次 5–10 分钟（要编译 DDS
 | 比赛轮转与计分 | ✅ 上游已有 |
 | 断线重连 | ✅ 已完成（ReconnectingEventSource + 服务端快照） |
 | 超时托管 | ✅ 已完成（默认 120 秒，可按比赛配置，0=关闭） |
+| 大厅 / 私人房间 | ✅ 已完成（房间号邀请、两对到齐手动开赛） |
 | 规则回归测试 | ✅ 50 副固定种子牌例 |
 | 练习桌难度 | ✅ 简单 / 普通 |
 | 裁判台（看四家牌 / 暂停 / 改分 / 日志） | ✅ 已完成（P2 第一版） |
@@ -59,6 +60,7 @@ docker compose up -d --build              # 首次 5–10 分钟（要编译 DDS
 ## 路线图与分工
 
 - [`docs/规划.md`](docs/规划.md) —— **当前计划**：2 人分工、6 周排期、技术决策
+- [`docs/联机功能与对比.md`](docs/联机功能与对比.md) —— 大厅/房间怎么用、与 BBO/RealBridge 的功能对比、下一步优先级
 - [`docs/deployment.md`](docs/deployment.md) —— 部署、运维命令、踩过的坑
 - [`docs/upstream.md`](docs/upstream.md) —— 从哪 fork 的、怎么同步上游
 - [`docs/分工与路线图.md`](docs/分工与路线图.md) —— 长期：六条工作流、按人数分工、13 周排期
