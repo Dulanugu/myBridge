@@ -64,6 +64,25 @@ def test_a_practice_hand_offers_another_deal() -> None:
 
 
 @pytest.mark.django_db
+def test_a_passed_out_hand_page_renders(usual_setup) -> None:
+    """Four passes used to 500 the review page: its context was missing keys."""
+    from app.rules import Pass
+
+    hand = usual_setup
+    for _ in range(4):
+        hand = Hand.objects.get(pk=hand.pk)
+        hand.add_call(call=Pass)
+
+    hand = Hand.objects.get(pk=hand.pk)
+    assert hand.is_complete
+
+    response = Client().get(reverse("app:hand-dispatch", kwargs={"pk": hand.pk}))
+
+    assert response.status_code == 200
+    assert "四家不叫" in response.content.decode()
+
+
+@pytest.mark.django_db
 def test_the_scoreboard_has_a_rank_column() -> None:
     tournament = create_a_tournament(
         stage="complete", num_pairs=4, boards_per_round_per_table=1
