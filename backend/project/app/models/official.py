@@ -98,6 +98,7 @@ class DirectorAction(models.Model):
     KIND_CLEAR_ADJUSTMENT = "clear_adjustment"
     KIND_VIEW_HAND = "view_hand"
     KIND_IMPORT_PBN = "import_pbn"
+    KIND_KIBITZ_DELAY = "kibitz_delay"
 
     KINDS = [
         (KIND_PAUSE, "暂停比赛"),
@@ -106,6 +107,7 @@ class DirectorAction(models.Model):
         (KIND_CLEAR_ADJUSTMENT, "撤销改分"),
         (KIND_VIEW_HAND, "查看牌局"),
         (KIND_IMPORT_PBN, "导入 PBN"),
+        (KIND_KIBITZ_DELAY, "设置观战延迟"),
     ]
 
     tournament = models.ForeignKey(
