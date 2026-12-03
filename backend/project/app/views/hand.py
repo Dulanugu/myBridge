@@ -639,11 +639,18 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
     # 键总是存在（django-fastdev 会对缺键报错）。
     context["dd_table"] = app.dds.analyse_board(hand.board) if hand.is_complete else None
 
+    # Keys the shared header/banner templates read, needed on both branches.
+    context |= {
+        "active_seat": hand.active_seat_name,
+        "history": _players_west_first_context_for_hand(hand),
+        "terse_description": _terse_description(hand),
+        "interaction_hint": app.readers.get_interaction_hint(hand=hand, viewer=None),
+    }
+
     if c is Auction.PassedOut:
         context |= {
             "score": 0,
             "vars_score": {"passed_out": 0},
-            "terse_description": _terse_description(hand),
         }
     else:
         broken_down_score = hand.final_score()
@@ -661,18 +668,86 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
                 score_description += f"庄家方得 {broken_down_score.total} 分"
 
         context |= {
-            "active_seat": hand.active_seat_name,
-            "history": _players_west_first_context_for_hand(hand),
             "score": score_description,
-            "terse_description": _terse_description(hand),
-            "interaction_hint": app.readers.get_interaction_hint(hand=hand, viewer=None),
         }
 
+    context |= _hand_result_context(hand=hand, viewer=_player_of(request))
     return TemplateResponse(
         request,
         "read-only_hand.html",
         context=context,
     )
+
+
+def _hand_result_context(
+    *, hand: app.models.Hand, viewer: app.models.Player | None
+) -> dict[str, Any]:
+    """A prominent "you made / went down" panel, and where this board ranked.
+
+    The header already carried the score, but in a small grey pill that is easy to
+    miss. A finished hand now says what happened in a sentence, who got the points,
+    and -- for a tournament -- how this result compared with the other tables that
+    played the same board.
+    """
+    context: dict[str, Any] = {
+        "result_headline": "",
+        "result_points": "",
+        "result_side": "",
+        "board_rank": None,
+        "board_ranked_hands": 0,
+        "is_practice": hand.board.group == app.models.common.PRACTICE_BOARD_GROUP,
+    }
+
+    if not hand.is_complete or hand.is_abandoned:
+        return context
+
+    score = hand.final_score()
+    if score is None or score == 0:
+        context["result_headline"] = "四家不叫，没有人得分"
+        return context
+
+    context["result_headline"] = app.zh.trick_summary_text(score.trick_summary)
+    if score.total < 0:
+        context["result_points"] = f"防守方 +{-score.total}"
+        context["result_side"] = "EW"
+    else:
+        context["result_points"] = f"庄家方 +{score.total}"
+        context["result_side"] = "NS"
+
+    if hand.board.group != app.models.common.PRACTICE_BOARD_GROUP:
+        rank, count = _board_rank(hand)
+        context["board_rank"] = rank
+        context["board_ranked_hands"] = count
+
+    return context
+
+
+def _board_rank(hand: app.models.Hand) -> tuple[int | None, int]:
+    """Where this hand's N/S result sits among the other tables on the same board.
+
+    "1" means the best North/South score. Practice boards are excluded by the caller.
+    """
+    scored: list[tuple[int, app.models.Hand]] = []
+    for other in app.models.Hand.objects.filter(
+        board=hand.board, is_complete=True, abandoned_because__isnull=True
+    ).select_related("board"):
+        other_score = other.final_score()
+        if other_score is None or other_score == 0:
+            continue
+        scored.append((other_score.north_south_points - other_score.east_west_points, other))
+
+    if len(scored) < 2:
+        return None, len(scored)
+
+    mine = next(
+        (index for index, (_, other) in enumerate(scored) if other.pk == hand.pk), None
+    )
+    if mine is None:
+        return None, len(scored)
+
+    my_score = scored[mine][0]
+    rank = 1 + sum(1 for value, _ in scored if value > my_score)
+    return rank, len(scored)
 
 
 def _interactive_view(request: AuthedHttpRequest, hand: app.models.Hand) -> HttpResponse:

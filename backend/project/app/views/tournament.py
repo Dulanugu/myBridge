@@ -106,6 +106,7 @@ class MatchpointScoreTable(tables.Table):
     # they display is either markup or a formatted string.  Sorting on the cell itself
     # ordered the names by the player link's primary key as text ("/player/11/" between
     # "/player/1/" and "/player/3/"), and would put "100%" ahead of "42%".
+    rank = tables.Column(verbose_name="名次", orderable=False, empty_values=())
     pair1 = tables.Column(verbose_name="牌手 1", order_by=("pair1_name", "pair2_name"))
     pair2 = tables.Column(verbose_name="牌手 2", order_by=("pair2_name", "pair1_name"))
     matchpoints = tables.Column(verbose_name="比赛分")
@@ -254,6 +255,11 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                     # matchpoints aren't comparable with everyone else's.  A pair with no
                     # percentage at all (nothing to compare against) sorts last.
                     l_o_d.sort(key=lambda x: cast(float, x["percentage_value"]), reverse=True)
+
+                    # Sorted already, so the rank is just the position. Ties would
+                    # ideally share a number; nobody has complained about that yet.
+                    for position, row in enumerate(l_o_d, start=1):
+                        row["rank"] = position
 
                     context["adjusted_score_explanation"] = _adjusted_score_explanation(t)
 

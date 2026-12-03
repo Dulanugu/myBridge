@@ -1857,3 +1857,19 @@ button.pcard--dim:hover {
     color: var(--ink-3);
     font-size: .88rem;
 }
+/* Finished-hand result panel: the header pill was too easy to miss. */
+.hand-result {
+    border-left: 4px solid var(--accent, #2f6f4f);
+}
+
+.hand-result__headline {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.hand-result__points {
+    margin: .25rem 0 0;
+    font-size: 1.1rem;
+    color: var(--ink-2);
+}
