@@ -638,12 +638,20 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
             if self.partner is not None:
                 return self.partner
 
-            existing = Player.objects.filter(synthetic=True).filter(partner__isnull=True)
-            if existing.exists():
-                raise PartnerException(
-                    f"There are already existing, unpartnered synths {[s.name for s in existing.all()]}"
+            # Reuse an idle bot before minting a new one.  Practice hands leave their
+            # bots unpartnered, so without this the pool grows on every hand and the
+            # old guard ("raise if any idle synth exists") made room creation fail
+            # once the first practice hand had ended.
+            new_player = (
+                Player.objects.filter(
+                    synthetic=True, partner__isnull=True, current_hand__isnull=True
                 )
-            new_player = Player.objects.create_synthetic()
+                .order_by("pk")
+                .first()
+            )
+            if new_player is None:
+                new_player = Player.objects.create_synthetic()
+
             new_player.partner = self
             self.partner = new_player
             self.save()

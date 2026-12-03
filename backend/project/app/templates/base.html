@@ -47,7 +47,7 @@
                     <a href="{% url 'app:tournament-list' %}"
                        class="{% if '/tournament/' in request.path %}is-active{% endif %}">比赛</a>
                     <a href="{% url 'app:hand-list' %}"
-                       class="{% if '/hand/' in request.path and request.path != '/hand/' %}is-active{% endif %}">牌局</a>
+                       class="{% if '/hand/' in request.path and request.path != '/hand/' %}is-active{% endif %}">牌局查看</a>
                     <a href="{% url 'app:board-list' %}"
                        class="{% if '/board/' in request.path %}is-active{% endif %}">牌副</a>
                     <a href="{% url 'app:players' %}"
@@ -67,11 +67,7 @@
                                         title="一个人和三个电脑打一副，不计成绩">练习桌</button>
                             </form>
                         {% endif %}
-                        {# No sse-connect here: this rides the shared connection on <body>. #}
-                        <div class="d-none d-lg-block"
-                             sse-swap="bot-checkbox"
-                             hx-target="#bot-plays-for-me-div"
-                             hx-swap="outerHTML">{% include "bot-checkbox.html" with error_message="" %}</div>
+
                         {% if user.player and not user.player.synthetic and user.player.current_hand %}
                             <button type="button"
                                     class="btn btn-sm btn-outline-primary d-none d-md-block"
@@ -149,13 +145,13 @@
                             </button>
                         {% endif %}
                     </div>
-                    <div class="mb-3" sse-swap="bot-checkbox" hx-target="#bot-plays-for-me-div" hx-swap="outerHTML">{% include "bot-checkbox.html" with error_message="" %}</div>
+
                 {% endif %}
                 <ul class="navbar-nav">
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:home' %}">首页</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:lobby' %}">大厅</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:tournament-list' %}">比赛</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'app:hand-list' %}">牌局</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'app:hand-list' %}">牌局查看</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:board-list' %}">牌副</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:players' %}">牌手</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:guide' %}">怎么玩</a></li>
