@@ -108,7 +108,7 @@ docker compose up -d        # 会重建 django
 |---|---|
 | 容器 | `server-tls-proxy-1` |
 | 监听 | `127.0.0.1:18443` → 容器 443（**只绑本机**，不对局域网开放） |
-| 证书 | 首次启动自动生成（CN 由 `TLS_CN` 决定，默认 `frp-end.com`），存在 `tls_certs` 卷，10 年有效 |
+| 证书 | 首次启动自动生成（CN 由 `TLS_CN` 决定，默认 `frp-end.com`），存在 `tls_certs` 卷（本项目实际卷名 `server_tls_certs`），10 年有效 |
 | SSE | 已配 `proxy_buffering off` + `proxy_read_timeout 3600s`，叫牌/出牌实时更新不受影响 |
 
 ### 步骤
@@ -143,11 +143,13 @@ docker compose up -d        # 会重建 django
 # 改 CN（比如隧道域名变了）
 $env:TLS_CN="xxx.natfrp.cloud"; docker compose up -d tls-proxy
 
-# 或直接删卷重新生成
+# 或直接删卷重新生成（卷名 = 项目名 + _tls_certs）
 docker compose down tls-proxy
-docker volume rm backend_tls_certs
+docker volume rm server_tls_certs
 docker compose up -d tls-proxy
 ```
+
+> 证书在卷里，`docker compose down`（不加 `-v`）不会丢。
 
 ### 验证
 
