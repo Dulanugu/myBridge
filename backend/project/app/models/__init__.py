@@ -20,6 +20,7 @@ from .player import (
     PlayerException,
 )
 from .signups import TournamentSignup, TournamentWithdrawal
+from .teaching import LessonProgress
 from .tournament import Tournament
 
 __all__ = [
@@ -29,6 +30,7 @@ __all__ = [
     "DirectorAction",
     "Hand",
     "HandError",
+    "LessonProgress",
     "Play",
     "Message",
     "NoMoreBoards",
