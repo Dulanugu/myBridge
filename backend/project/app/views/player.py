@@ -33,7 +33,7 @@ import app.readers
 import app.rendering
 import app.stats
 import app.zh
-from app.models import Message, PartnerException, Player, TournamentSignup
+from app.models import PartnerException, Player, TournamentSignup
 from app.models.player import JOIN, SPLIT
 from app.models.types import PK
 from app.templatetags.player_extras import sedate_link
@@ -236,23 +236,6 @@ def player_detail_view(request: AuthedHttpRequest, pk: PK | None = None) -> Http
         return HttpResponseRedirect(reverse("app:hand-dispatch", kwargs={"pk": current_hand.pk}))
 
     common_context = {
-        "chat_channel_name": Message.channel_name_from_players(who_clicked, subject),
-        "chat_disabled": app.readers.get_chat_disabled_explanation(
-            sender=who_clicked, recipient=subject
-        ),
-        "chat_messages": (
-            [
-                app.rendering.message_html(m)
-                for m in Message.objects.get_for_player_pair(who_clicked, subject)
-                .order_by("timestamp")
-                .all()[0:100]
-            ]
-        ),
-        "chat_post_endpoint": reverse(
-            "app:send_player_message",
-            kwargs={"recipient_pk": subject.pk},
-        ),
-        "chat_target": subject,
         "player": subject,
     }
 
@@ -291,28 +274,6 @@ def player_detail_view(request: AuthedHttpRequest, pk: PK | None = None) -> Http
     )
 
 
-@require_http_methods(["POST"])
-@logged_in_as_player_required(redirect=False)
-def send_player_message(request: AuthedHttpRequest, recipient_pk: PK) -> HttpResponse:
-    sender = request.user.player
-    assert sender is not None
-    recipient: Player = get_object_or_404(Player, pk=recipient_pk)
-
-    if explanation := app.readers.get_chat_disabled_explanation(sender=sender, recipient=recipient):
-        return Forbid(explanation)
-
-    # Creating the message is enough; the app_message trigger drives the SSE
-    # broadcast (see docs/README.listen-notify.md). We still render the HTML here
-    # for the sender's own response.
-    message = Message.create_player_message(
-        from_player=sender,
-        message=request.POST["message"],
-        recipient=recipient,
-    )
-
-    return HttpResponse(
-        app.rendering.message_html(message),
-    )
 
 
 def _bot_checkbox_view_context(request: AuthedHttpRequest, pk: PK) -> dict[str, Any]:

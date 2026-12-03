@@ -15,7 +15,6 @@ from .views.board import (
     BoardListView,
     board_archive_view,
 )
-from .views.chat_api import lobby_messages_view, player_messages_view
 from .views.feeds import CompletedTournamentsFeed
 from .views.hand import (
     HandListView,
@@ -101,13 +100,13 @@ urlpatterns = [
     path("play/", table.details.play_post_view, name="play-post"),
     path("table/", table.details.sekrit_test_forms_view, name="sekrit-test-forms"),
     path("player/", player.player_detail_view, name="player"),
-    path("player/<int:pk>/stats/", player.player_stats_view, name="player-stats"),
     path(
         "player/create-synthetic-partner",
         player.player_create_synthetic_partner_view,
         name="player-create-synthetic-partner",
     ),
     path("player/<int:pk>/", player.player_detail_view, name="player"),
+    path("player/<int:pk>/stats/", player.player_stats_view, name="player-stats"),
     path(
         "player/<int:pk>/bot-checkbox-toggle/", player.bot_checkbox_view, name="bot-checkbox-toggle"
     ),
@@ -120,13 +119,7 @@ urlpatterns = [
     path("players/", player.PlayerListView.as_view(), name="players"),
     path("robots.txt", robots_dot_txt, name="robots.txt"),
     path("send_lobby_message/", lobby.send_lobby_message, name="send_lobby_message"),
-    path(
-        "send_player_message/<recipient_pk>",
-        player.send_player_message,
-        name="send_player_message",
-    ),
-    path("chat/lobby/", lobby_messages_view, name="chat-api-lobby"),
-    path("chat/player/<int:pk>/", player_messages_view, name="chat-api-player"),
+
     path("signup/", signup_view, name="signup"),
     path("tournaments.rss/", CompletedTournamentsFeed(), name="tournaments-rss"),
     path("tournament/", tournament_list_view, name="tournament-list"),

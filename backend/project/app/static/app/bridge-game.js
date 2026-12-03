@@ -206,6 +206,9 @@ export function initConfirmClick() {
         if (btn.classList.contains("selected")) {
             // Second click on selected button — confirm the action
             btn.classList.remove("selected");
+            if (btn.classList.contains("pcard")) {
+                flyCardToTrick(btn);
+            }
             btn.dispatchEvent(new CustomEvent("confirmed"));
         } else {
             // First click — select this button, deselect any others
@@ -217,6 +220,80 @@ export function initConfirmClick() {
     });
 }
 
+/**
+ * Animate a played card from the hand into the current-trick slot.
+ *
+ * The server repaints the table over SSE a moment later; this is just the visual
+ * "the card left my hand and landed on the table" bit in between.  A fixed-position
+ * clone does the flying, so the real element (and htmx's bookkeeping) is untouched.
+ */
+function flyCardToTrick(card) {
+    const hand = card.closest(".hand");
+    const seat = hand ? hand.id : null;
+    const slotIndex = { North: 1, West: 3, East: 5, South: 7 }[seat];
+
+    function currentSlot() {
+        const cells = document.querySelectorAll("#_3x3-container .trick-cell");
+        return (
+            (slotIndex !== undefined && cells[slotIndex]) ||
+            document.getElementById("_3x3-container")
+        );
+    }
+
+    const target = currentSlot();
+    if (!target) {
+        return;
+    }
+
+    const from = card.getBoundingClientRect();
+    // Measure the card-sized thing in the slot, not the whole 3x3 cell, so the
+    // ghost lands at exactly the size the SSE-painted card will have.
+    const slotCard = target.querySelector(".trick-card");
+    const to = (slotCard || target).getBoundingClientRect();
+    if (!from.width || !to.width) {
+        return;
+    }
+
+    // The flight is transform-only, and the ghost has the same face as the real
+    // card, so it can be handed over to the SSE-painted card without a flash.
+    const ghost = card.cloneNode(true);
+    ghost.classList.add("pcard--flying");
+    ghost.classList.remove("selected", "is-selected");
+    ghost.style.left = from.left + "px";
+    ghost.style.top = from.top + "px";
+    ghost.style.width = from.width + "px";
+    ghost.style.height = from.height + "px";
+    document.body.appendChild(ghost);
+
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+    const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    const scale = Math.min(1, to.width / from.width);
+
+    card.style.visibility = "hidden";
+
+    requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+            ghost.style.transform =
+                "translate(" + dx + "px, " + dy + "px) scale(" + scale.toFixed(3) + ")";
+        });
+    });
+
+    // Keep the ghost until the real card shows up in that slot, then drop it in the
+    // same frame.  Removing it on a fixed timer used to leave a visible gap when the
+    // SSE update arrived late (or a double image when it arrived early).
+    const startedAt = performance.now();
+    const timer = window.setInterval(function () {
+        const slot = currentSlot();
+        const landed = slot && slot.querySelector(".pcard[data-card]");
+        const age = performance.now() - startedAt;
+
+        if ((landed && age > 300) || age > 1600) {
+            window.clearInterval(timer);
+            ghost.remove();
+            card.style.visibility = "";
+        }
+    }, 50);
+}
 /**
  * Initialize error toast for HTMX response errors
  */

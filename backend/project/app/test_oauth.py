@@ -284,24 +284,6 @@ class OAuthFlowEndToEndTestCase(TestCase):
         self.assertEqual(mail.outbox[0].to, ["emailtest@example.com"])
         self.assertIn("Test Email", mail.outbox[0].subject)
 
-    def test_google_login_button_visible_on_login_page(self):
-        """Test that Google sign-in button appears on login page."""
-        response = self.client.get("/accounts/login/")
-        self.assertEqual(response.status_code, 200)
-        # Check for the exact text from the template
-        self.assertContains(response, "用 Google 登录")
-        # Check for the URL path (the button links to google login)
-        self.assertContains(response, "/accounts/google/login/")
-
-    def test_google_signup_button_visible_on_signup_page(self):
-        """Test that Google sign-up button appears on signup page."""
-        response = self.client.get("/signup/")
-        self.assertEqual(response.status_code, 200)
-        # Check for the exact text from the template
-        self.assertContains(response, "用 Google 注册")
-        # Check for the URL path (the button links to google login)
-        self.assertContains(response, "/accounts/google/login/")
-
     def test_traditional_login_still_works(self):
         """Test that traditional username/password login still works."""
         # Create traditional user

@@ -37,9 +37,9 @@
     --shadow-2: 0 8px 30px rgba(0, 0, 0, .08);
 
     /* 一张牌的尺寸；扇形手牌靠 --overlap 叠放 */
-    --cw: 6.2rem;
-    --ch: 7.8rem;
-    --overlap: -3.6rem;
+    --cw: 5.8rem;
+    --ch: 8.1rem;
+    --overlap: -3.4rem;
 }
 
 * {
@@ -469,53 +469,35 @@ caption,
     color: var(--red);
 }
 
-.pcard-corner {
-    position: absolute;
-    top: .38rem;
-    left: .48rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    line-height: 1;
-}
-
-.pcard-rank {
-    font-size: 1.3rem;
-    font-weight: 600;
-    letter-spacing: -.02em;
-}
-
-.pcard-suit {
-    font-size: 1.08rem;
-    margin-top: .06rem;
-}
-
-.pcard-pip {
+/* Every card face is one CC0 SVG (static/app/cards/), so the hand, the trick and
+   the review grid all show the same artwork; only the card box changes size. */
+.pcard-face {
     position: absolute;
     inset: 0;
-    display: grid;
-    place-items: center;
-    font-size: 2.2rem;
-    opacity: .92;
-    padding-top: .35rem;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    border-radius: inherit;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
 }
 
-button.pcard {
-    cursor: pointer;
+/* "Not legal right now": wash the artwork out.  The card itself stays fully
+   opaque -- no opacity anywhere, so nothing shows through from underneath. */
+.pcard--dim .pcard-face {
+    filter: grayscale(1) brightness(1.35) contrast(.9);
 }
-
-button.pcard:hover {
-    transform: translateY(-1.8rem) scale(1.03);
-    box-shadow: 0 18px 34px rgba(0, 0, 0, .22);
-    z-index: 9;
-}
-
 .pcard.is-static {
     cursor: default;
 }
 
-.pcard--dim {
-    opacity: .72;
+/* "Not legal right now": grey the face with a solid colour.  No opacity anywhere --
+   a translucent card lets the cards behind it show through, which looks wrong. */
+.pcard--dim,
+.pcard--dim[data-suit="hearts"],
+.pcard--dim[data-suit="diamonds"] {
+    color: #b3b3b9;
 }
 
 button.pcard--dim {
@@ -565,10 +547,6 @@ button.pcard--dim:hover {
 }
 
 /* 叠放时只让每门最后一张露出中心花色，别的只留左上角，免得半截图案 */
-.suit-group .pcard:not(:last-child) .pcard-pip {
-    display: none;
-}
-
 .hand.is-active .suit-group::after {
     content: "";
 }
@@ -702,17 +680,13 @@ button.pcard--dim:hover {
     display: none;
 }
 
+/* Same .pcard face as the hand, just smaller; the empty slot is a dashed frame. */
 .trick-card {
-    display: grid;
-    place-items: center;
-    width: 4.2rem;
-    height: 5.6rem;
+    --cw: 4.4rem;
+    --ch: 6.16rem;
+    width: var(--cw);
+    height: var(--ch);
     border-radius: 7px;
-    background: #fff;
-    color: var(--ink);
-    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
-    font-size: 1.5rem;
-    font-weight: 600;
     box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
 }
 
@@ -722,9 +696,14 @@ button.pcard--dim:hover {
 }
 
 .trick-card.is-empty {
+    position: relative;
     background: rgba(255, 255, 255, .05);
     border: 1px dashed rgba(255, 255, 255, .18);
     box-shadow: none;
+}
+
+.trick-card.is-empty span {
+    color: transparent !important;
 }
 
 .trick-card.is-empty span {
@@ -854,8 +833,8 @@ button.pcard--dim:hover {
 }
 
 .dummy-hand .pcard {
-    --cw: 4.2rem;
-    --ch: 5.2rem;
+    --cw: 4.4rem;
+    --ch: 6.16rem;
     --overlap: -2.4rem;
 }
 
@@ -865,10 +844,6 @@ button.pcard--dim:hover {
 
 .dummy-hand .pcard-suit {
     font-size: .88rem;
-}
-
-.dummy-hand .pcard-pip {
-    font-size: 1.1rem;
 }
 
 .dummy-hand .hand-fan {
@@ -928,17 +903,34 @@ button.pcard--dim:hover {
 }
 
 .bid-btn {
-    padding: .38rem .2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .02rem;
+    height: 2.45rem;
+    padding: .12rem .2rem;
     border: 1px solid var(--line);
-    border-radius: 9px;
+    border-radius: 8px;
     background: var(--surface);
     color: var(--ink);
     font-family: inherit;
     font-size: .82rem;
     font-weight: 500;
-    line-height: 1.2;
+    line-height: 1.1;
     cursor: pointer;
-    transition: background .12s ease, border-color .12s ease;
+    transition: background .12s ease, border-color .12s ease, transform .12s ease;
+}
+
+.bid-rank {
+    font-size: .95rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+}
+
+.bid-suit {
+    font-size: .92rem;
+    line-height: 1;
 }
 
 .bid-btn:hover {
@@ -1130,16 +1122,8 @@ button.pcard--dim:hover {
     gap: 1px;
 }
 
-.bridge-table--review .pcard-rank {
-    font-size: .62rem;
-}
-
 .bridge-table--review .pcard-suit {
     font-size: .5rem;
-}
-
-.bridge-table--review .pcard-pip {
-    display: none;
 }
 
 .bridge-table--review .hand-fan {
@@ -1487,21 +1471,6 @@ button.pcard--dim:hover {
     }
 }
 
-.bridge-table--review .pcard-corner {
-    position: static;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: .1rem;
-    height: 100%;
-    padding-top: 0;
-}
-
-.bridge-table--review .pcard-rank {
-    font-size: .6rem;
-}
-
 .bridge-table--review .pcard-suit {
     font-size: .58rem;
     margin-top: 0;
@@ -1594,7 +1563,6 @@ button.pcard--dim:hover {
     margin-right: .2rem;
     font-size: .78rem;
     line-height: 1;
-    opacity: .85;
 }
 
 .bridge-table--review .suit-group[data-suit="spades"]::before { content: "♠"; }
@@ -1602,15 +1570,6 @@ button.pcard--dim:hover {
 .bridge-table--review .suit-group[data-suit="diamonds"]::before { content: "♦"; color: #ff9d92; }
 .bridge-table--review .suit-group[data-suit="clubs"]::before { content: "♣"; }
 
-.bridge-table--review .pcard-suit {
-    display: none;
-}
-
-.bridge-table--review .pcard-rank {
-    font-size: .78rem;
-    font-weight: 600;
-    padding: 0 .06rem;
-}
 /* ---------- 指南页 ---------- */
 
 .guide-head {
@@ -1872,4 +1831,13 @@ button.pcard--dim:hover {
     margin: .25rem 0 0;
     font-size: 1.1rem;
     color: var(--ink-2);
+}
+/* 出牌动画：点击后克隆一张牌，从手牌位置飞到中央的墩位 */
+.pcard--flying {
+    position: fixed;
+    z-index: 60;
+    margin: 0;
+    pointer-events: none;
+    transition: transform .34s cubic-bezier(.18, .72, .24, 1);
+    will-change: transform;
 }
