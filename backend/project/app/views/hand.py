@@ -436,14 +436,24 @@ def bidding_box_buttons(
 
     legal_calls = auction.legal_calls()
 
+    def denomination_class(call: rules.contract.Call) -> str:
+        """红/黑/无将，要让叫牌盘一眼分得出花色。"""
+        denomination = getattr(call, "denomination", None)
+        if denomination is None:
+            # Pass/Double/Redouble have no denomination; 1N..7N are Bids without one.
+            return "nt" if isinstance(call, rules.contract.Bid) else "call"
+        if denomination.name() in {"Hearts", "Diamonds"}:
+            return "red"
+        return "black"
+
     def buttonize(*, call: rules.contract.Call, active=True):
-        class_ = "bid-btn"
+        class_ = f"bid-btn bid-btn--{denomination_class(call)}"
         text = app.zh.call_text(call.str_for_bidding_box())
 
         if disabled_because_out_of_turn:
             text = text if active else f"<s>{text}</s>"
             active = False
-            class_ = "bid-btn bid-btn--disabled"
+            class_ += " bid-btn--disabled"
 
         # All one line for ease of unit testing
         confirm_class = " confirm-click" if active else ""
