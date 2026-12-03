@@ -50,3 +50,21 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http://localhost:\d+$",
     r"^http://127\.0\.0\.1:\d+$",
 ]
+
+# --- 局域网 / 隧道联机 ---------------------------------------------------------
+# base_settings 的 ALLOWED_HOSTS 只有 localhost 和上游作者自己的域名。用局域网 IP
+# （http://192.168.x.x:9000）或 frp 隧道（http://xxx.natfrp.cloud:34567）访问时，
+# Host 头对不上，Django 会直接回 400 Bad Request。
+#
+# 开发环境放开 Host 校验；登录这类 POST 还要求浏览器 Origin 在白名单里，因此
+# CSRF_TRUSTED_ORIGINS 从环境变量读，逗号分隔，例如：
+#   CSRF_TRUSTED_ORIGINS=http://abc.natfrp.cloud:34567,http://192.168.1.10:9000
+# 注意要带协议和端口（http 的 80 / https 的 443 可省略）。
+# prod_settings 不受影响：对外部署时仍按真实域名收紧。
+ALLOWED_HOSTS = ["*"]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]

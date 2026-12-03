@@ -27,6 +27,72 @@ docker compose up -d --build               # 首次 5–10 分钟（要编译 DD
 > 改了模板/静态文件：`docker compose restart django`；
 > **改了 Python 代码要重新 build**（源码没有挂载进容器）。
 
+## 局域网 / 隧道联机（临时）
+
+默认配置只允许 `localhost` 访问。要让同事用**局域网 IP** 或 **frp 隧道**连进来，需要两步。
+
+### 1. 让端口对外可达（只有局域网需要）
+
+`docker-compose.yaml` 里默认是：
+
+```yaml
+ports:
+  - "127.0.0.1:9000:9000"     # 只有本机能访问
+```
+
+改成：
+
+```yaml
+ports:
+  - "9000:9000"               # 局域网可访问
+```
+
+> 走 frp 隧道的话**不用改**：frpc 跑在本机，访问 `127.0.0.1:9000` 没问题。
+
+### 2. 告诉 Django 你的访问地址
+
+`dev_settings.py` 已经放开 `ALLOWED_HOSTS`（`["*"]`），但登录这类 POST 还要过 CSRF：
+浏览器发的 Origin 必须在白名单里。
+
+在 `backend/.env` 里加（**要带协议和端口**）：
+
+```ini
+# 局域网
+CSRF_TRUSTED_ORIGINS=http://192.168.1.10:9000
+
+# frp 隧道（TCP 类型，地址形如 域名:远程端口）
+CSRF_TRUSTED_ORIGINS=http://abc.natfrp.cloud:34567
+
+# 多个用逗号分隔
+CSRF_TRUSTED_ORIGINS=http://192.168.1.10:9000,http://abc.natfrp.cloud:34567
+```
+
+改完重建容器（环境变量在容器启动时读取）：
+
+```powershell
+cd backend
+docker compose up -d        # 会重建 django
+```
+
+### 3. 访问
+
+| 方式 | 地址 |
+|---|---|
+| 局域网 | `http://你的局域网IP:9000` |
+| frp（TCP 隧道） | `http://frp域名:远程端口` —— **必须带端口**；不带端口访问 80/443 会被 frp 拦成 501 |
+
+### 常见报错对照
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `400 Bad Request` | Host 不在 `ALLOWED_HOSTS` | 确认改的是 `dev_settings.py`，且重建了镜像 |
+| 登录 `403 CSRF` | Origin 不在 `CSRF_TRUSTED_ORIGINS` | 按上面填环境变量，**带端口** |
+| frp 日志 `连接被拒绝` | 隧道本地端口不是 9000 | 改隧道配置并重启隧道 |
+| frp 返回 `501 Not Implemented` | 用 HTTP 访问了 TCP 隧道的 80/443 | 改用 `http://域名:远程端口` |
+| HTTPS 一直转圈 | TCP 隧道不做 TLS，本地是明文 | 用 HTTP 访问，或改用 HTTPS 隧道 + 本地 TLS |
+
+> 以上都是**临时联机**手段。正式对外请用 `prod_settings` + 反向代理（Caddy）+ 域名 + 备案。
+
 ## 常用命令
 
 ```powershell
