@@ -18,6 +18,7 @@ from django.utils.html import format_html
 from django.utils.safestring import SafeString
 from django.views.decorators.http import require_http_methods
 
+import app.director_laws
 import app.models
 import app.models.official
 import app.models.tournament
@@ -444,6 +445,8 @@ def director_dashboard_view(request: AuthedHttpRequest, pk: str) -> TemplateResp
         "hands": hands,
         "actions": tournament.director_actions.select_related("hand", "actor")[:100],
         "director": director,
+        "law_templates": app.director_laws.TEMPLATES,
+        "default_law_key": app.director_laws.DEFAULT_TEMPLATE_KEY,
     }
     app.models.record_director_action(
         actor=director,
@@ -522,14 +525,28 @@ def director_adjust_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
             django_web_messages.info(request, "这一副本来就没有改分。")
         return redirect("app:director-dashboard", pk=tournament.pk)
 
-    try:
-        ns_percent = _parse_percentage(request.POST.get("ns_percent", "60"))
-        ew_percent = _parse_percentage(request.POST.get("ew_percent", "40"))
-    except ValueError:
-        django_web_messages.error(request, "百分比得是数字，比如 60 和 40。")
-        return redirect("app:director-dashboard", pk=tournament.pk)
+    law_template = app.director_laws.template_by_key(request.POST.get("template"))
+    custom_note = (request.POST.get("reason") or "").strip()
 
-    reason = (request.POST.get("reason") or "").strip() or "裁判改分"
+    if law_template is not None and law_template.key != "custom":
+        # 选了模板就以模板为准，裁判额外写的备注附在后面。
+        ns_percent = law_template.ns_percent
+        ew_percent = law_template.ew_percent
+        law = law_template.law
+        reason = law_template.reason
+        if custom_note:
+            reason = f"{reason} {custom_note}"
+    else:
+        try:
+            ns_percent = _parse_percentage(request.POST.get("ns_percent", "60"))
+            ew_percent = _parse_percentage(request.POST.get("ew_percent", "40"))
+        except ValueError:
+            django_web_messages.error(request, "百分比得是数字，比如 60 和 40。")
+            return redirect("app:director-dashboard", pk=tournament.pk)
+        law = law_template.law if law_template is not None else ""
+        reason = custom_note or "裁判改分"
+
+    reason = reason.strip()
 
     adjustment = (
         app.models.ScoreAdjustment.objects.filter(hand=hand).first()
@@ -538,6 +555,7 @@ def director_adjust_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     adjustment.ns_percent = ns_percent
     adjustment.ew_percent = ew_percent
     adjustment.reason = reason[:200]
+    adjustment.law = law
     adjustment.actor = director
 
     try:
@@ -552,7 +570,11 @@ def director_adjust_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
         kind=app.models.DirectorAction.KIND_ADJUST,
         tournament=tournament,
         hand=hand,
-        detail=f"南北 {ns_percent:g}% / 东西 {ew_percent:g}%：{reason}",
+        detail=(
+            f"南北 {ns_percent:g}% / 东西 {ew_percent:g}%"
+            + (f"（{law}）" if law else "")
+            + f"：{reason}"
+        ),
     )
     django_web_messages.success(request, "改分已保存，成绩表会按新分数重算。")
     return redirect("app:director-dashboard", pk=tournament.pk)

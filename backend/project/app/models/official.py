@@ -48,6 +48,13 @@ class ScoreAdjustment(models.Model):
         db_comment="Why the director adjusted this board; shown in the audit log",
     )
 
+    law = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        db_comment="Rule cited for the adjustment, e.g. 12C2; empty when none was chosen",
+    )
+
     actor = models.ForeignKey(
         "Player",
         null=True,
