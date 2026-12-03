@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 
 # 每次推送到 main、每次 PR，以及手动触发时运行。
 on:
@@ -104,7 +104,6 @@ jobs:
           --health-retries 20
     env:
       DJANGO_SETTINGS_MODULE: project.test_settings
-      DJANGO_SECRET_FILE: ${{ runner.temp }}/django_secret
       PGHOST: 127.0.0.1
       PGPORT: "5432"
       PGUSER: postgres
@@ -121,8 +120,11 @@ jobs:
           # 依赖变了才重新下载；没变直接命中缓存。
           cache-dependency-glob: backend/uv.lock
 
+      # job 级的 env 里不能用 ${{ runner.* }}，所以 secret 路径在这里算好塞进 GITHUB_ENV。
       - name: 写 Django secret（测试用，不是真密钥）
-        run: python3 -c "import secrets; print(secrets.token_urlsafe(64))" > "$DJANGO_SECRET_FILE"
+        run: |
+          echo "DJANGO_SECRET_FILE=${RUNNER_TEMP}/django_secret" >> "$GITHUB_ENV"
+          python3 -c "import secrets; print(secrets.token_urlsafe(64))" > "${RUNNER_TEMP}/django_secret"
 
       # backend/.python-version 是 3.15，uv 会自己下载对应解释器，
       # 和 Docker 镜像用的同一版本，避免“本地过、CI 不过”。
