@@ -23,7 +23,6 @@ SUBSCRIBERS = [
     (SSEEventTypes.PLAYER_HAND, "static/app/bridge-game.js"),
     (SSEEventTypes.TABLE, "static/app/bridge-game.js"),
     (SSEEventTypes.TABLE, "templates/read-only_hand.html"),
-    (SSEEventTypes.BOT_CHECKBOX, "templates/base.html"),
     (SSEEventTypes.CHAT, "templates/chat-partial.html"),
 ]
 
