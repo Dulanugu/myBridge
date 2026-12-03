@@ -9,6 +9,7 @@ from django.urls import reverse
 
 import app.models.tournament
 from app.models import Player, Tournament, TournamentSignup
+from app.testutils import play_out_hand
 
 
 def _human_player(name: str) -> Player:
@@ -167,3 +168,172 @@ def test_a_started_room_sends_its_members_to_their_hand() -> None:
 def test_an_unknown_room_code_is_a_404() -> None:
     response = Client().get(reverse("app:room", kwargs={"code": "NOPE00"}))
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_the_room_state_endpoint_notices_a_second_pair_joining() -> None:
+    """The room page polls this; it has to change so the page knows to reload."""
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    state_url = reverse("app:room-state", kwargs={"code": room.join_code})
+
+    before = Client().get(state_url).json()
+    assert before["redirect"] is None
+
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+
+    after = Client().get(state_url).json()
+    assert after["state"] != before["state"]
+
+
+@pytest.mark.django_db
+def test_the_room_state_endpoint_sends_a_seated_viewer_to_their_hand() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+
+    payload = _client_for(alice).get(
+        reverse("app:room-state", kwargs={"code": room.join_code})
+    ).json()
+
+    assert payload["redirect"] is not None
+    assert "/hand/" in payload["redirect"]
+
+
+@pytest.mark.django_db
+def test_the_room_state_endpoint_changes_when_a_director_pauses() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    state_url = reverse("app:room-state", kwargs={"code": room.join_code})
+
+    before = Client().get(state_url).json()["state"]
+    assert room.pause()
+    after = Client().get(state_url).json()["state"]
+
+    assert after != before
+
+
+def _play_out_room(room: Tournament) -> None:
+    """Play every board the room deals, including the ones each completion creates."""
+    for _ in range(10):
+        room.refresh_from_db()
+        if room.is_complete:
+            return
+        hand = room.hands().filter(is_complete=False).first()
+        if hand is None:
+            return
+        play_out_hand(hand)
+    raise AssertionError(f"{room} did not finish")
+
+
+@pytest.mark.django_db
+def test_a_finished_room_offers_another_with_the_same_code_and_players() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+
+    _play_out_room(room)
+    assert room.is_complete
+
+    code = room.join_code
+    response = _client_for(bob).post(reverse("app:room-again", kwargs={"code": code}))
+    assert response.status_code == 302
+
+    promoted = Tournament.objects.get(join_code=code)
+    assert promoted.pk != room.pk
+    assert promoted.is_private
+    assert not promoted.is_complete
+    assert not promoted.hands().exists()
+    assert TournamentSignup.objects.filter(tournament=promoted).count() == 4
+
+    signed_up = set(
+        TournamentSignup.objects.filter(tournament=promoted).values_list(
+            "player__user__username", flat=True
+        )
+    )
+    assert {"alice", "bob"} <= signed_up
+
+    room.refresh_from_db()
+    assert room.join_code is None
+
+
+@pytest.mark.django_db
+def test_a_finished_room_is_not_restarted_for_outsiders() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+    _play_out_room(room)
+
+    carol = _human_player("carol")
+    response = _client_for(carol).post(
+        reverse("app:room-again", kwargs={"code": room.join_code})
+    )
+    assert response.status_code == 403
+    assert Tournament.objects.get(pk=room.pk).is_complete
+
+
+@pytest.mark.django_db
+def test_a_running_room_cannot_be_restarted() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+
+    response = _client_for(alice).post(
+        reverse("app:room-again", kwargs={"code": room.join_code})
+    )
+    assert response.status_code == 302
+    assert not room.is_complete
+    assert room.join_code is not None
+
+
+@pytest.mark.django_db
+def test_the_lobby_fragments_render_for_anonymous_visitors() -> None:
+    for name in ("app:lobby-my-rooms", "app:lobby-open-tournaments", "app:lobby-hands"):
+        response = Client().get(reverse(name))
+        assert response.status_code == 200, name
+
+
+@pytest.mark.django_db
+def test_the_lobby_lists_a_room_you_are_in() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+
+    html = _client_for(alice).get(reverse("app:lobby-my-rooms")).content.decode()
+
+    assert room.join_code in html
+
+
+@pytest.mark.django_db
+def test_the_tournament_state_endpoint_notices_a_new_signup() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    state_url = reverse("app:tournament-state", kwargs={"pk": room.pk})
+
+    before = Client().get(state_url).json()["state"]
+
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+
+    after = Client().get(state_url).json()["state"]
+    assert after != before
+
+
+@pytest.mark.django_db
+def test_the_tournament_state_endpoint_sends_a_seated_viewer_to_their_hand() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+
+    payload = _client_for(alice).get(
+        reverse("app:tournament-state", kwargs={"pk": room.pk})
+    ).json()
+
+    assert "/hand/" in (payload["redirect"] or "")

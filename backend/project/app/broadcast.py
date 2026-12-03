@@ -175,19 +175,23 @@ def broadcast_after_hand_change(
 
     # A hand is abandoned either because a tournament's play-completion deadline
     # passed (the tournament is now complete) or because a player walked away
-    # mid-hand (the tournament is still running). Only the first case sent a
-    # deadline event, so gate on completed_at to tell them apart.
-    if (
-        "abandoned_because" in changed
-        and hand.is_abandoned
-        and hand.board.tournament.completed_at is not None
-    ):
-        deadline = hand.board.tournament.play_completion_deadline
-        if deadline is not None:
-            app.models.hand.send_event(
+    # mid-hand (the tournament is still running). `completed_at` tells them apart.
+    if "abandoned_because" in changed and hand.is_abandoned:
+        if hand.board.tournament.completed_at is not None:
+            deadline = hand.board.tournament.play_completion_deadline
+            if deadline is not None:
+                app.models.hand.send_event(
+                    channel=hand.event_table_html_channel,
+                    event_type=SSEEventTypes.TABLE,
+                    data=create_table_event(play_completion_deadline=deadline.isoformat()),
+                )
+        else:
+            # Somebody got up mid-hand. The other three seats are still looking at
+            # a board they can no longer play, so tell their pages to re-read it.
+            send_timestamped_event(
                 channel=hand.event_table_html_channel,
                 event_type=SSEEventTypes.TABLE,
-                data=create_table_event(play_completion_deadline=deadline.isoformat()),
+                data=create_table_event(abandoned=True),
             )
 
 

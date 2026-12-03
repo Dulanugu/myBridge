@@ -67,6 +67,7 @@
                         <td>
                             {% if hand.adjustment %}
                                 南北 {{ hand.adjustment.ns_percent }}% / 东西 {{ hand.adjustment.ew_percent }}%
+                                {% if hand.adjustment.law %}<span class="badge text-bg-light">{{ hand.adjustment.law }}</span>{% endif %}
                                 <div class="small text-body-secondary">{{ hand.adjustment.reason }}</div>
                             {% else %}
                                 —
@@ -77,6 +78,15 @@
                                   action="{% url 'app:director-adjust' pk=hand.pk %}"
                                   class="d-flex flex-wrap gap-1">
                                 {% csrf_token %}
+                                <select class="form-select form-select-sm"
+                                        style="width: 15rem"
+                                        name="template"
+                                        aria-label="判罚模板">
+                                    <option value="">按下面的百分比（自定义）</option>
+                                    {% for template in law_templates %}
+                                        <option value="{{ template.key }}">{{ template.summary }}</option>
+                                    {% endfor %}
+                                </select>
                                 <input class="form-control form-control-sm"
                                        style="width: 5rem"
                                        name="ns_percent"
@@ -94,6 +104,9 @@
                                        placeholder="原因"
                                        value="{{ hand.reason_prefill }}" />
                                 <button class="btn btn-sm btn-outline-primary" type="submit">改分</button>
+                                <div class="small text-body-secondary w-100">
+                                    选了判罚模板就以模板为准；旁边的百分比和原因只在「自定义」时生效。
+                                </div>
                             </form>
                             {% if hand.adjustment %}
                                 <form method="post" action="{% url 'app:director-adjust' pk=hand.pk %}">

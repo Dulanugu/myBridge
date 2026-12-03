@@ -228,6 +228,70 @@ def test_an_adjustment_is_validated(usual_setup: Hand) -> None:
 
 
 @pytest.mark.django_db
+def test_a_law_template_supplies_percentages_reason_and_citation(
+    usual_setup: Hand,
+) -> None:
+    hand = usual_setup
+    director = _director(hand)
+    c = Client()
+    c.force_login(director.user)
+
+    response = c.post(
+        reverse("app:director-adjust", kwargs={"pk": hand.pk}),
+        {"template": "unauthorized_information_ns", "reason": "南家承认看了同伴的表情"},
+    )
+    assert response.status_code == 302
+
+    adjustment = ScoreAdjustment.objects.get(hand=hand)
+    assert (adjustment.ns_percent, adjustment.ew_percent) == (60, 40)
+    assert adjustment.law == "16B"
+    assert "第 16 条" in adjustment.reason
+    assert "南家承认" in adjustment.reason
+
+    log = DirectorAction.objects.get(
+        actor=director, kind=DirectorAction.KIND_ADJUST, hand=hand
+    )
+    assert "16B" in log.detail
+
+
+@pytest.mark.django_db
+def test_the_custom_template_still_uses_the_typed_percentages(usual_setup: Hand) -> None:
+    hand = usual_setup
+    director = _director(hand)
+    c = Client()
+    c.force_login(director.user)
+
+    c.post(
+        reverse("app:director-adjust", kwargs={"pk": hand.pk}),
+        {
+            "template": "custom",
+            "ns_percent": "70",
+            "ew_percent": "30",
+            "reason": "别的原因",
+        },
+    )
+
+    adjustment = ScoreAdjustment.objects.get(hand=hand)
+    assert (adjustment.ns_percent, adjustment.ew_percent) == (70, 30)
+    assert adjustment.law == ""
+    assert adjustment.reason == "别的原因"
+
+
+@pytest.mark.django_db
+def test_the_dashboard_offers_the_law_templates(usual_setup: Hand) -> None:
+    director = _director(usual_setup)
+    c = Client()
+    c.force_login(director.user)
+
+    html = c.get(
+        reverse("app:director-dashboard", kwargs={"pk": usual_setup.board.tournament.pk})
+    ).content.decode()
+
+    assert 'name="template"' in html
+    assert "12C2" in html
+
+
+@pytest.mark.django_db
 def test_an_adjustment_can_be_cleared(usual_setup: Hand) -> None:
     hand = usual_setup
     director = _director(hand)

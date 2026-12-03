@@ -10,10 +10,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 
 from django.contrib import messages as django_web_messages
-from django.http import HttpResponse, HttpResponseRedirect
+from django.db import transaction
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -67,6 +69,46 @@ def _ensure_partner(player: app.models.Player) -> None:
     """A room needs pairs, so give a lone player a computer partner."""
     if player.partner is None:
         player.create_synthetic_partner()
+
+
+def _members_of(tournament: app.models.Tournament) -> list[app.models.Player]:
+    """Everybody who was in this room, whether or not play has started.
+
+    Before play starts that is the signup table. After it starts the signups are
+    still there until the tournament completes, and once it completes they are
+    deleted -- but the hands remain, and they name all four seats.
+    """
+    seen: dict[int, app.models.Player] = {}
+    for hand in tournament.hands().select_related(
+        "North", "East", "South", "West"
+    ):
+        for attribute in app.models.common.attribute_names:
+            player = getattr(hand, attribute)
+            seen[player.pk] = player
+    if seen:
+        return list(seen.values())
+
+    for signup in app.models.TournamentSignup.objects.filter(
+        tournament=tournament
+    ).select_related("player__partner"):
+        player = signup.player
+        seen[player.pk] = player
+        if player.partner is not None:
+            seen[player.partner.pk] = player.partner
+    return list(seen.values())
+
+
+def _pairs_from(members: list[app.models.Player]) -> list[tuple]:
+    """Group members into partnerships, each pair returned once."""
+    seen: set[int] = set()
+    pairs: list[tuple] = []
+    for player in sorted(members, key=lambda p: p.pk):
+        if player.pk in seen or player.partner_id is None:
+            continue
+        partner = player.partner
+        seen.update({player.pk, partner.pk})
+        pairs.append((player, partner))
+    return pairs
 
 
 def _room_by_code(code: str) -> app.models.Tournament:
@@ -133,25 +175,70 @@ def room_join_view(request: AuthedHttpRequest) -> HttpResponse:
     return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
 
+def _redirect_for(tournament: app.models.Tournament, viewer) -> str | None:
+    """Where this viewer should be instead of the room page, if anywhere."""
+    if (
+        viewer is not None
+        and viewer.current_hand is not None
+        and viewer.current_hand.board.tournament_id == tournament.pk
+    ):
+        return reverse("app:hand-dispatch", kwargs={"pk": viewer.current_hand.pk})
+
+    return None
+
+
+def _room_state_token(*, tournament: app.models.Tournament, pairs, viewer) -> str:
+    """A cheap fingerprint of everything the room page shows.
+
+    The page polls `/room/<code>/state/` and reloads when this changes, so it must
+    include every fact the page renders: who is in which pair, whether play has
+    started (and whose hand we'd land on), and whether a director paused us.
+    """
+    parts = [
+        ",".join(str(pair["player"].pk) for pair in pairs),
+        f"started={int(bool(tournament.hands().exists()))}",
+        f"deadline_passed={int(tournament.signup_deadline_has_passed())}",
+        f"paused={int(tournament.is_paused)}",
+        f"complete={int(tournament.is_complete)}",
+        f"hands={tournament.hands().count()}",
+        f"viewer_hand={getattr(viewer, 'current_hand_id', None) or ''}",
+    ]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+
+
+def room_state_view(request, code: str) -> JsonResponse:
+    """What the room page polls so it doesn't need a manual refresh."""
+    tournament = _room_by_code(code)
+    viewer: app.models.Player | None = getattr(request.user, "player", None)
+
+    return JsonResponse(
+        {
+            "state": _room_state_token(
+                tournament=tournament, pairs=_pairs_for(tournament), viewer=viewer
+            ),
+            "redirect": _redirect_for(tournament, viewer),
+        }
+    )
+
+
 def room_view(request, code: str) -> HttpResponse:
     tournament = _room_by_code(code)
 
-    if tournament.is_complete:
-        return HttpResponseRedirect(
-            reverse("app:tournament", kwargs={"pk": tournament.pk})
-        )
-
     viewer: app.models.Player | None = getattr(request.user, "player", None)
 
-    if viewer is not None and viewer.current_hand is not None:
-        if viewer.current_hand.board.tournament_id == tournament.pk:
-            return HttpResponseRedirect(
-                reverse("app:hand-dispatch", kwargs={"pk": viewer.current_hand.pk})
-            )
+    if (redirect_url := _redirect_for(tournament, viewer)) is not None:
+        return HttpResponseRedirect(redirect_url)
 
     pairs = _pairs_for(tournament)
     humans = sum(1 for pair in pairs for p in pair.values() if not p.synthetic)
     is_started = tournament.signup_deadline_has_passed() or tournament.hands().exists()
+
+    members = _members_of(tournament) if tournament.is_complete else []
+    can_play_again = (
+        tournament.is_complete
+        and viewer is not None
+        and any(member.pk == viewer.pk for member in members)
+    )
 
     hands = []
     if is_started:
@@ -191,6 +278,14 @@ def room_view(request, code: str) -> HttpResponse:
         "invite_url": request.build_absolute_uri(
             reverse("app:room", kwargs={"code": tournament.join_code})
         ),
+        "state_url": reverse("app:room-state", kwargs={"code": tournament.join_code}),
+        "state_token": _room_state_token(
+            tournament=tournament, pairs=pairs, viewer=viewer
+        ),
+        "is_complete": tournament.is_complete,
+        "members": members,
+        "can_play_again": can_play_again,
+        "tournament_url": reverse("app:tournament", kwargs={"pk": tournament.pk}),
     }
     return TemplateResponse(request, "room.html", context=context)
 
@@ -225,6 +320,54 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
         return HttpResponseRedirect(
             reverse("app:hand-dispatch", kwargs={"pk": player.current_hand.pk})
         )
+    return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
+
+
+@require_http_methods(["POST"])
+@logged_in_as_player_required()
+def room_again_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
+    """打完一局，用同一批人、同一个房间号再来一局。
+
+    The finished tournament gives up its code (completed tournaments don't need
+    one), and a fresh private tournament takes it, so everybody's bookmark and
+    the invite link keep working.
+    """
+    tournament = _room_by_code(code)
+    player = request.user.player
+    assert player is not None
+
+    members = _members_of(tournament)
+    if player.pk not in {member.pk for member in members}:
+        return Forbid("只有这个房间里的人才能再来一局。")
+
+    if not tournament.is_complete:
+        django_web_messages.info(request, "这一局还没结束，不用重开。")
+        return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
+
+    pairs = _pairs_from(members)
+    if not pairs:
+        django_web_messages.error(request, "找不到上一局的人，没法再来一局。")
+        return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
+
+    try:
+        with transaction.atomic():
+            tournament.join_code = None
+            tournament.save(update_fields=["join_code"])
+            new_room = app.models.Tournament.objects.create_private_room(
+                join_code=code
+            )
+            for a, b in pairs[:ROOM_CAPACITY_PAIRS]:
+                if a.partner_id != b.pk:
+                    a.partner_with(b)
+                new_room.sign_up_player_and_partner(a)
+    except (
+        app.models.tournament.TournamentSignupError,
+        app.models.PartnerException,
+    ) as e:
+        django_web_messages.error(request, f"再来一局失败：{e}")
+        return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
+
+    django_web_messages.success(request, f"房间 {code} 又开了一局，等人齐就能开始。")
     return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
 

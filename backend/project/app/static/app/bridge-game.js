@@ -79,7 +79,8 @@ export function initTableEventStream(handEventSource) {
             updateAuctionHistory(data.auction_history_html);
         }
 
-        if ("contract_text" in data || "final_score" in data || "play_completion_deadline" in data) {
+        if ("contract_text" in data || "final_score" in data
+            || "play_completion_deadline" in data || "abandoned" in data) {
             // Phase transition or game over - reload to show new state
             window.location.reload();
         }
