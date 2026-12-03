@@ -9,6 +9,7 @@ from django.urls import reverse
 
 import app.models.tournament
 from app.models import Player, Tournament, TournamentSignup
+from app.testutils import play_out_hand
 
 
 def _human_player(name: str) -> Player:
@@ -213,6 +214,82 @@ def test_the_room_state_endpoint_changes_when_a_director_pauses() -> None:
     after = Client().get(state_url).json()["state"]
 
     assert after != before
+
+
+def _play_out_room(room: Tournament) -> None:
+    """Play every board the room deals, including the ones each completion creates."""
+    for _ in range(10):
+        room.refresh_from_db()
+        if room.is_complete:
+            return
+        hand = room.hands().filter(is_complete=False).first()
+        if hand is None:
+            return
+        play_out_hand(hand)
+    raise AssertionError(f"{room} did not finish")
+
+
+@pytest.mark.django_db
+def test_a_finished_room_offers_another_with_the_same_code_and_players() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+
+    _play_out_room(room)
+    assert room.is_complete
+
+    code = room.join_code
+    response = _client_for(bob).post(reverse("app:room-again", kwargs={"code": code}))
+    assert response.status_code == 302
+
+    promoted = Tournament.objects.get(join_code=code)
+    assert promoted.pk != room.pk
+    assert promoted.is_private
+    assert not promoted.is_complete
+    assert not promoted.hands().exists()
+    assert TournamentSignup.objects.filter(tournament=promoted).count() == 4
+
+    signed_up = set(
+        TournamentSignup.objects.filter(tournament=promoted).values_list(
+            "player__user__username", flat=True
+        )
+    )
+    assert {"alice", "bob"} <= signed_up
+
+    room.refresh_from_db()
+    assert room.join_code is None
+
+
+@pytest.mark.django_db
+def test_a_finished_room_is_not_restarted_for_outsiders() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+    _play_out_room(room)
+
+    carol = _human_player("carol")
+    response = _client_for(carol).post(
+        reverse("app:room-again", kwargs={"code": room.join_code})
+    )
+    assert response.status_code == 403
+    assert Tournament.objects.get(pk=room.pk).is_complete
+
+
+@pytest.mark.django_db
+def test_a_running_room_cannot_be_restarted() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+
+    response = _client_for(alice).post(
+        reverse("app:room-again", kwargs={"code": room.join_code})
+    )
+    assert response.status_code == 302
+    assert not room.is_complete
+    assert room.join_code is not None
 
 
 @pytest.mark.django_db

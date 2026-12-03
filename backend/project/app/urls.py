@@ -27,6 +27,7 @@ from .views.hand import (
 )
 from .views.pbn import hand_pbn_view, import_pbn_view, tournament_pbn_view
 from .views.rooms import (
+    room_again_view,
     room_create_view,
     room_join_view,
     room_leave_view,
@@ -89,6 +90,7 @@ urlpatterns = [
     path("room/<str:code>/start/", room_start_view, name="room-start"),
     path("room/<str:code>/leave/", room_leave_view, name="room-leave"),
     path("room/<str:code>/state/", room_state_view, name="room-state"),
+    path("room/<str:code>/again/", room_again_view, name="room-again"),
     path("login/", login.login_view, name="login"),
     path("play/", table.details.play_post_view, name="play-post"),
     path("table/", table.details.sekrit_test_forms_view, name="sekrit-test-forms"),

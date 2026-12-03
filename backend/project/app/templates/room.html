@@ -96,7 +96,32 @@
 
     <section class="panel">
         <div class="panel-title">开赛</div>
-        {% if is_started %}
+        {% if is_complete %}
+            <p class="page-sub">
+                这一局已经打完了。
+                {% if hands %}
+                    牌副：
+                    {% for hand in hands %}
+                        <a href="{% url 'app:hand-dispatch' pk=hand.pk %}">第 {{ hand.board.display_number }} 副</a>
+                        {% if not forloop.last %} · {% endif %}
+                    {% endfor %}
+                {% endif %}
+            </p>
+            <div class="d-flex gap-2 flex-wrap">
+                {% if can_play_again %}
+                    <form method="post"
+                          action="{% url 'app:room-again' code=code %}"
+                          class="m-0">
+                        {% csrf_token %}
+                        <button class="btn btn-primary" type="submit">再来一局</button>
+                    </form>
+                {% endif %}
+                <a class="btn btn-outline-secondary" href="{{ tournament_url }}">看这一局成绩</a>
+            </div>
+            {% if can_play_again %}
+                <p class="page-sub mt-2 mb-0">「再来一局」会用同样的人、同样的房间号，重新发牌。</p>
+            {% endif %}
+        {% elif is_started %}
             <p class="page-sub">
                 比赛已经开始。
                 {% if hands %}

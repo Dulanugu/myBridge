@@ -241,7 +241,14 @@ class TournamentManager(models.Manager):
         kwargs.setdefault(
             "signup_deadline", timezone.now() + PRIVATE_ROOM_SIGNUP_WINDOW
         )
+        wanted_code = kwargs.pop("join_code", None)
         with transaction.atomic():
+            if wanted_code is not None:
+                if self.filter(join_code=wanted_code).exists():
+                    msg = f"Room code {wanted_code} is already taken"
+                    raise ValueError(msg)
+                return self.create(is_private=True, join_code=wanted_code, **kwargs)
+
             for _ in range(20):
                 code = new_room_code()
                 if not self.filter(join_code=code).exists():
