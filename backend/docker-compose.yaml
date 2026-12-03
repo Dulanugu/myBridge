@@ -1,9 +1,10 @@
-﻿include:
+include:
   - docker-compose-caddy.yaml
   - docker-compose-crowdsec.yaml
 
 volumes:
   django_static_root: {}
+  tls_certs: {}
   grafana_data:
   postgres_data: {}
   prom_data:
@@ -48,6 +49,8 @@ services:
       # is only correct under dev_settings, which never sets SECURE_SSL_REDIRECT at all.
       BRIDGE_BASE_URL: ${BRIDGE_BASE_URL:-http://django:9000}
       DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-}
+      # 閻忕偐鍋撻柛鈺冨枔缂?/ frp 闂傚憞鍥﹀闁艰鲸姊瑰┃鈧柡鍐啇缁辨繈骞庢繝鍐偦閻熸瑥鐗嗗▍?Origin 闁告梻濮剧换?CSRF 闁谎嗘閹洟宕￠弴顏嗙闂侇偅顨呰ぐ鍧楀礆閸℃稒顓鹃柨?
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
       DOCKER_CONTEXT: ${DOCKER_CONTEXT:-} # so each machine "knows" where it is -- orbstack, hetz, ls, &c
       HOSTNAME: ${HOSTNAME:-} # for Tailscale hostname detection in setup_oauth
       PGHOST: postgres
@@ -288,6 +291,22 @@ services:
       - "127.0.0.1:6379:6379"
     restart: unless-stopped
 
+
+  # 缁?frp / Sakura 闅ч亾鐢ㄧ殑 TLS 缁堟灞傦細闅ч亾 -> 鏈満 18443(https) -> django:9000
+  # 鍙湪 127.0.0.1 鐩戝惉锛屼笉瀵瑰鏆撮湶锛涜瘉涔﹀瓨鍦?tls_certs 鍗凤紝棣栨鍚姩鑷姩鐢熸垚銆?
+  tls-proxy:
+    image: bridge-tls-proxy
+    build:
+      context: ./tunnel-nginx
+    ports:
+      - "127.0.0.1:18443:443"
+    volumes:
+      - tls_certs:/etc/nginx/certs
+    depends_on:
+      - django
+    environment:
+      TLS_CN: ${TLS_CN:-frp-end.com}
+    restart: unless-stopped
 secrets:
   django_secret:
     environment: "DJANGO_SECRET_KEY"
