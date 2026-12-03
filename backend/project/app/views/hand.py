@@ -18,7 +18,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.urls import reverse
-from django.utils.html import format_html
+from django.utils.html import escape, format_html
 from django.utils.safestring import SafeString
 from django.views.decorators.http import require_http_methods
 from django_filters import FilterSet
@@ -458,6 +458,8 @@ def bidding_box_buttons(
         # All one line for ease of unit testing
         confirm_class = " confirm-click" if active else ""
         hx_trigger = """hx-trigger="confirmed" """ if active else ""
+        note = app.bidding_notes.explain(call)
+        title = f' title="{escape(note)}"' if note else ""
         return (
             """<button type="button" """
             + """hx-include="this" """
@@ -465,7 +467,7 @@ def bidding_box_buttons(
             + hx_trigger
             + """hx-swap="none" """
             + f"""name="call" value="{call.serialize()}" """
-            + f"""class="{class_}{confirm_class}" {"" if active else "disabled"}>"""
+            + f"""class="{class_}{confirm_class}"{title} {"" if active else "disabled"}>"""
             + text
             + """</button>\n"""
         )
