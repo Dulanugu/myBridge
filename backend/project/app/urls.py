@@ -30,8 +30,8 @@ from .views.hand import (
 from .views.pbn import hand_pbn_view, import_pbn_view, tournament_pbn_view
 from .views.rooms import (
     room_again_view,
-    room_bot_view,
     room_boards_view,
+    room_bot_view,
     room_create_view,
     room_join_view,
     room_leave_view,
