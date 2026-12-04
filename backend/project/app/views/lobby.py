@@ -32,9 +32,16 @@ def _my_rooms(viewer: Player | None) -> list[app.models.Tournament]:
     pks = [viewer.pk]
     if viewer.partner_id is not None:
         pks.append(viewer.partner_id)
+    seat_room_pks = app.models.RoomSeat.objects.filter(player=viewer).values_list(
+        "tournament_id", flat=True
+    )
     return list(
         app.models.Tournament.objects.incompletes()
-        .filter(is_private=True, tournamentsignup__player_id__in=pks)
+        .filter(is_private=True)
+        .filter(
+            django_models.Q(tournamentsignup__player_id__in=pks)
+            | django_models.Q(pk__in=seat_room_pks)
+        )
         .distinct()
         .order_by("-display_number")
     )

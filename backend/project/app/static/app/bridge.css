@@ -1752,85 +1752,225 @@ button.pcard--dim:hover {
     text-transform: none;
 }
 
-.room-pairs {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-    gap: .9rem;
+/* ---------- 房间里的牌桌 ---------- */
+
+.room-table {
+    position: relative;
+    width: min(100%, 660px);
+    aspect-ratio: 16 / 10;
+    margin: .5rem auto 0;
 }
 
-.room-pair {
-    padding: .85rem 1rem .95rem;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface-2);
-}
-
-.room-pair--empty {
-    border-style: dashed;
-    background: transparent;
-}
-
-.room-pair-head {
+.room-table-felt {
+    position: absolute;
+    inset: 18% 21%;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: .5rem;
-    margin-bottom: .55rem;
-    color: var(--ink-3);
-    font-size: .8rem;
+    justify-content: center;
+    border-radius: 42% / 36%;
+    background:
+        radial-gradient(120% 120% at 50% -10%, #326b56 0%, #24503f 46%, #173a2d 100%);
+    box-shadow:
+        inset 0 0 0 2px rgba(255, 255, 255, .05),
+        inset 0 18px 40px rgba(0, 0, 0, .18),
+        0 16px 34px rgba(16, 33, 26, .28);
+    color: rgba(255, 255, 255, .55);
 }
 
-.room-pair-names {
+.room-table-hint {
+    text-align: center;
+    font-size: .82rem;
+    letter-spacing: .02em;
+}
+
+.room-table-hint small {
+    display: block;
+    margin-top: .2rem;
+    color: rgba(255, 255, 255, .38);
+    font-size: .72rem;
+}
+
+.room-table-seat {
+    position: absolute;
     display: flex;
+    flex-direction: column;
     align-items: center;
     gap: .3rem;
-    flex-wrap: wrap;
+    width: 9.5rem;
+    padding: .6rem .7rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 6px 16px rgba(16, 33, 26, .10);
+    text-align: center;
+}
+
+.room-table-seat--N { top: 0; left: 50%; transform: translateX(-50%); }
+.room-table-seat--S { bottom: 0; left: 50%; transform: translateX(-50%); }
+.room-table-seat--W { top: 50%; left: 0; transform: translateY(-50%); }
+.room-table-seat--E { top: 50%; right: 0; transform: translateY(-50%); }
+
+.room-table-seat--empty {
+    border-style: dashed;
+    background: var(--surface);
+}
+
+.room-table-seat--mine {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px rgba(0, 113, 227, .16), 0 6px 16px rgba(16, 33, 26, .10);
+}
+
+.room-table-seat-label {
+    color: var(--ink-3);
+    font-size: .74rem;
+}
+
+.room-table-seat-name {
     color: var(--ink);
-    font-size: .98rem;
-}
-
-.room-seat-name {
-    padding: .18rem .55rem;
-    border-radius: 8px;
-    background: rgba(0, 0, 0, .045);
-}
-
-.room-pair-amp {
-    margin: 0 .15rem;
-    color: var(--ink-3);
     font-size: .95rem;
-    font-weight: 700;
+    font-weight: 500;
 }
 
-.room-bot {
-    margin-left: .3rem;
-    padding: 0 .35rem;
-    border-radius: 4px;
-    background: rgba(0, 0, 0, .06);
+.room-table-seat-name--empty {
     color: var(--ink-3);
-    font-size: .7rem;
-    font-style: normal;
+    font-weight: 400;
 }
 
-.room-empty {
-    color: var(--ink-3);
-    font-size: .88rem;
+.room-boards {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: 1rem;
+    padding-top: .9rem;
+    border-top: 1px solid var(--line);
 }
-/* Finished-hand result panel: the header pill was too easy to miss. */
+
+.room-boards-label {
+    margin-right: .2rem;
+    color: var(--ink-3);
+    font-size: .82rem;
+}
+
+@media (max-width: 640px) {
+    .room-table {
+        aspect-ratio: 3 / 4;
+    }
+
+    .room-table-felt {
+        inset: 24% 6%;
+    }
+
+    .room-table-seat {
+        width: 7.2rem;
+        padding: .45rem .5rem;
+    }
+}
+/* Finished-hand result panel: make the winning side feel like they won something. */
 .hand-result {
-    border-left: 4px solid var(--accent, #2f6f4f);
+    position: relative;
+    overflow: hidden;
+    padding: 1.4rem 1.5rem 1.3rem;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background:
+        radial-gradient(130% 150% at 100% 0%, rgba(0, 113, 227, .10), transparent 62%),
+        linear-gradient(180deg, #fff, #f7f9fb);
 }
 
-.hand-result__headline {
-    margin: 0;
-    font-size: 1.5rem;
+.hand-result--ew {
+    background:
+        radial-gradient(130% 150% at 100% 0%, rgba(255, 149, 0, .14), transparent 62%),
+        linear-gradient(180deg, #fff, #fdf8f2);
+}
+
+.hand-result--won {
+    box-shadow: 0 18px 44px rgba(16, 33, 26, .12);
+}
+
+.hand-result--won::after {
+    content: "";
+    position: absolute;
+    top: -40%;
+    right: -60%;
+    width: 55%;
+    height: 150%;
+    background: linear-gradient(115deg, transparent, rgba(255, 255, 255, .55), transparent);
+    transform: rotate(12deg);
+    animation: hand-result-shine 2.2s ease-out 1;
+    pointer-events: none;
+}
+
+@keyframes hand-result-shine {
+    from { transform: translateX(-180%) rotate(12deg); }
+    to { transform: translateX(220%) rotate(12deg); }
+}
+
+.hand-result__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    color: var(--ink-3);
+    font-size: .78rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.hand-result--won .hand-result__badge {
+    color: #0a7d3e;
     font-weight: 600;
 }
 
-.hand-result__points {
-    margin: .25rem 0 0;
-    font-size: 1.1rem;
+.hand-result__trophy {
+    font-size: 1rem;
+}
+
+.hand-result__main {
+    display: flex;
+    align-items: baseline;
+    gap: .55rem;
+    margin: .45rem 0 0;
+}
+
+.hand-result__side {
     color: var(--ink-2);
+    font-size: 1.05rem;
+    font-weight: 600;
+    letter-spacing: .06em;
+}
+
+.hand-result__points {
+    color: var(--ink);
+    font-size: 3rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -.03em;
+}
+
+.hand-result--ns .hand-result__points {
+    color: var(--blue);
+}
+
+.hand-result--ew .hand-result__points {
+    color: #b35c00;
+}
+
+.hand-result__headline {
+    margin: .35rem 0 0;
+    font-size: 1.55rem;
+    font-weight: 600;
+}
+
+.hand-result__detail {
+    margin: .2rem 0 0;
+    color: var(--ink-2);
+    font-size: .95rem;
+}
+
+.hand-result__rank {
+    margin: .55rem 0 0;
+    color: var(--ink-3);
+    font-size: .85rem;
 }
 /* 出牌动画：点击后克隆一张牌，从手牌位置飞到中央的墩位 */
 .pcard--flying {
@@ -1840,4 +1980,29 @@ button.pcard--dim:hover {
     pointer-events: none;
     transition: transform .34s cubic-bezier(.18, .72, .24, 1);
     will-change: transform;
+}
+
+/* 房间座位里的小按钮和“电脑”角标 */
+.btn-xs {
+    padding: .12rem .45rem;
+    border-radius: 6px;
+    font-size: .74rem;
+    line-height: 1.35;
+}
+
+.room-table-seat-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .3rem;
+}
+
+.room-bot-tag {
+    margin-left: .25rem;
+    padding: 0 .3rem;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, .06);
+    color: var(--ink-3);
+    font-size: .68rem;
+    font-style: normal;
 }

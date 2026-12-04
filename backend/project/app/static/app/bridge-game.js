@@ -54,6 +54,8 @@ export function initPlayerEventStream(playerEventSource, playerId) {
  * @param {EventSource} handEventSource - the page's shared connection
  */
 export function initTableEventStream(handEventSource) {
+    applyViewerRotation();
+
     // stream-reset means "you missed events and I can't tell you which".  It cannot
     // currently fire: it needs EVENTSTREAM_STORAGE_CLASS, which is unset, so the server
     // stores nothing to notice a gap in.  Recovery lives in base.html instead, which
@@ -171,6 +173,61 @@ function updateTrickDisplay(html) {
     const container = document.getElementById("_3x3-container");
     if (container) {
         container.innerHTML = html;
+        applyViewerRotation();
+    }
+}
+
+/**
+ * Redraw the current-trick grid first-person: the viewer's seat at the bottom.
+ *
+ * The server always renders the grid with North on top (one payload serves every
+ * viewer at the table), so the browser permutes the four seat cells afterwards.
+ */
+const SEAT_CLOCKWISE = ["N", "E", "S", "W"];
+const DISPLAY_OFFSET = { S: 0, W: 1, N: 2, E: 3 };
+const DISPLAY_BY_OFFSET = ["S", "W", "N", "E"];
+const ARROW_BY_DISPLAY = { N: "↑", E: "→", S: "↓", W: "←" };
+
+function seatAtDisplay(viewer, display) {
+    return SEAT_CLOCKWISE[(SEAT_CLOCKWISE.indexOf(viewer) + DISPLAY_OFFSET[display]) % 4];
+}
+
+function applyViewerRotation() {
+    const table = document.querySelector(".bridge-table[data-viewer-seat]");
+    const viewer = table && table.dataset.viewerSeat;
+    if (!viewer) {
+        return;
+    }
+
+    const grid = document.querySelector("#_3x3-container .three-by-three-trick-display");
+    if (!grid) {
+        return;
+    }
+
+    const cells = Array.from(grid.children);
+    if (cells.length !== 9) {
+        return;
+    }
+
+    const bySeat = {};
+    for (const cell of cells) {
+        const card = cell.querySelector("[data-seat]");
+        if (card) {
+            bySeat[card.dataset.seat] = cell;
+        }
+    }
+
+    const ordered = cells.slice();
+    ordered[1] = bySeat[seatAtDisplay(viewer, "N")] || cells[1];
+    ordered[3] = bySeat[seatAtDisplay(viewer, "W")] || cells[3];
+    ordered[5] = bySeat[seatAtDisplay(viewer, "E")] || cells[5];
+    ordered[7] = bySeat[seatAtDisplay(viewer, "S")] || cells[7];
+    grid.replaceChildren(...ordered);
+
+    const arrow = grid.querySelector(".trick-arrow[data-lead]");
+    if (arrow) {
+        const offset = (SEAT_CLOCKWISE.indexOf(arrow.dataset.lead) - SEAT_CLOCKWISE.indexOf(viewer) + 4) % 4;
+        arrow.textContent = ARROW_BY_DISPLAY[DISPLAY_BY_OFFSET[offset]] || "";
     }
 }
 

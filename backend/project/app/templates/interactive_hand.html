@@ -32,8 +32,8 @@
 
     <div class="game-body">
         <div class="game-main">
-            <div class="bridge-table">
-                <div class="seat seat--north">
+            <div class="bridge-table" data-viewer-seat="{% if viewers_seat %}{{ viewers_seat.value }}{% endif %}">
+                <div class="seat seat--{{ seat_positions.North }}">
                     <div class="seat-plate{% if active_seat == 'North' %} is-turn{% endif %}">
                         <span class="dir">北</span>
                         {{ card_display.North.player|player_link }}
@@ -43,7 +43,7 @@
                         {% include "hand-div.html" with hidden=True card_backs=card_display.North.card_backs id="table-North" class="hand hand--seat" %}
                     {% endif %}
                 </div>
-                <div class="seat seat--west">
+                <div class="seat seat--{{ seat_positions.West }}">
                     <div class="seat-plate{% if active_seat == 'West' %} is-turn{% endif %}">
                         <span class="dir">西</span>
                         {{ card_display.West.player|player_link }}
@@ -56,7 +56,7 @@
                 <div class="table-center">
                     <div id="_3x3-container">{% include "3x3-trick-display.html" %}</div>
                 </div>
-                <div class="seat seat--east">
+                <div class="seat seat--{{ seat_positions.East }}">
                     <div class="seat-plate{% if active_seat == 'East' %} is-turn{% endif %}">
                         <span class="dir">东</span>
                         {{ card_display.East.player|player_link }}
@@ -66,7 +66,7 @@
                         {% include "hand-div.html" with hidden=True card_backs=card_display.East.card_backs id="table-East" class="hand hand--seat" %}
                     {% endif %}
                 </div>
-                <div class="seat seat--south">
+                <div class="seat seat--{{ seat_positions.South }}">
                     <div class="seat-plate{% if active_seat == 'South' %} is-turn{% endif %}">
                         <span class="dir">南</span>
                         {{ card_display.South.player|player_link }}

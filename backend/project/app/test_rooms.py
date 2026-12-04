@@ -1,4 +1,4 @@
-"""私人房间：开房、按房间号加入、凑齐两对后手动开赛。"""
+"""私人房间：开房、按房间号加入、挑座位、坐满四个人后手动开赛。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from django.test import Client
 from django.urls import reverse
 
 import app.models.tournament
-from app.models import Player, Tournament, TournamentSignup
+from app.models import Player, RoomSeat, Tournament, TournamentSignup
 from app.testutils import play_out_hand
 
 
@@ -35,6 +35,39 @@ def _join_room(player: Player, room: Tournament) -> int:
     ).status_code
 
 
+def _sit(player: Player, room: Tournament, seat: str) -> int:
+    return _client_for(player).post(
+        reverse("app:room-seat", kwargs={"code": room.join_code, "seat": seat})
+    ).status_code
+
+
+def _start(room: Tournament, player: Player) -> int:
+    return _client_for(player).post(
+        reverse("app:room-start", kwargs={"code": room.join_code})
+    ).status_code
+
+
+def _sit_bot(player: Player, room: Tournament, seat: str) -> int:
+    return _client_for(player).post(
+        reverse("app:room-bot", kwargs={"code": room.join_code, "seat": seat})
+    ).status_code
+
+def _seats(room: Tournament) -> dict[str, str | None]:
+    return {
+        row.seat: row.player.name if row.player is not None else None
+        for row in room.room_seats.select_related("player__user")
+    }
+
+
+def _fill_room(room: Tournament, names: tuple[str, ...] = ("bob", "carol", "dave")):
+    players = []
+    for name in names:
+        player = _human_player(name)
+        assert _join_room(player, room) == 302
+        players.append(player)
+    return players
+
+
 @pytest.mark.django_db
 def test_the_lobby_renders_for_anonymous_visitors() -> None:
     response = Client().get(reverse("app:lobby"))
@@ -43,17 +76,17 @@ def test_the_lobby_renders_for_anonymous_visitors() -> None:
 
 
 @pytest.mark.django_db
-def test_creating_a_room_signs_you_up_with_a_computer_partner() -> None:
+def test_creating_a_room_seats_you_and_mints_no_computer_partner() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
 
     assert room.join_code is not None
     assert len(room.join_code) == app.models.tournament.ROOM_CODE_LENGTH
-    assert TournamentSignup.objects.filter(tournament=room).count() == 2
+    assert _seats(room) == {"N": "alice", "E": None, "S": None, "W": None}
 
     alice.refresh_from_db()
-    assert alice.partner is not None
-    assert alice.partner.synthetic
+    assert alice.partner is None
+    assert not TournamentSignup.objects.filter(tournament=room).exists()
 
 
 @pytest.mark.django_db
@@ -73,51 +106,88 @@ def test_private_rooms_are_hidden_from_public_lists_and_new_tournaments() -> Non
 
 
 @pytest.mark.django_db
-def test_joining_by_code_fills_the_second_pair_and_caps_the_room() -> None:
+def test_joining_by_code_takes_a_free_seat_and_caps_the_room_at_four() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
 
-    bob = _human_player("bob")
-    assert _join_room(bob, room) == 302
-    assert TournamentSignup.objects.filter(tournament=room).count() == 4
+    _fill_room(room, ("bob", "carol", "dave"))
+    assert sorted(name for name in _seats(room).values() if name) == [
+        "alice",
+        "bob",
+        "carol",
+        "dave",
+    ]
 
-    carol = _human_player("carol")
-    assert _join_room(carol, room) == 302
-    assert TournamentSignup.objects.filter(tournament=room).count() == 4
-    assert not TournamentSignup.objects.filter(tournament=room, player=carol).exists()
+    erin = _human_player("erin")
+    assert _join_room(erin, room) == 302
+    erin.refresh_from_db()
+    assert erin.name not in _seats(room).values()
 
 
 @pytest.mark.django_db
-def test_starting_waits_for_two_pairs_then_deals_the_room() -> None:
+def test_a_player_can_move_to_any_free_seat() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
+    assert _seats(room)["N"] == "alice"
 
-    start = reverse("app:room-start", kwargs={"code": room.join_code})
-    assert _client_for(alice).post(start).status_code == 302
-    assert not room.hands().exists()
+    assert _sit(alice, room, "S") == 302
+    assert _seats(room) == {"N": None, "E": None, "S": "alice", "W": None}
+
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302
+    assert _seats(room)["N"] == "bob"
+
+    # Moving onto an occupied seat is refused; the free one works.
+    assert _sit(bob, room, "S") == 302
+    assert _seats(room)["S"] == "alice"
+    assert _seats(room)["N"] == "bob"
+    assert _sit(bob, room, "W") == 302
+    assert _seats(room)["W"] == "bob"
+    assert _seats(room)["N"] is None
+
+
+@pytest.mark.django_db
+def test_starting_waits_for_four_players_then_honours_the_chosen_seats() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
 
     bob = _human_player("bob")
     assert _join_room(bob, room) == 302
 
-    assert _client_for(alice).post(start).status_code == 302
+    assert _start(room, alice) == 302
+    assert not room.hands().exists()
+
+    carol = _human_player("carol")
+    dave = _human_player("dave")
+    assert _join_room(carol, room) == 302
+    assert _join_room(dave, room) == 302
+
+    # Put everyone somewhere deliberate: dave north, alice east, carol south, bob west.
+    assert _sit(dave, room, "N") == 302
+    assert _sit(alice, room, "E") == 302
+    assert _sit(carol, room, "S") == 302
+    assert _sit(bob, room, "W") == 302
+
+    assert _start(room, alice) == 302
     assert room.hands().count() == 1
     assert TournamentSignup.objects.filter(tournament=room).count() == 4
 
+    hand = room.hands().first()
+    assert hand is not None
+    assert (hand.North.name, hand.East.name) == ("dave", "alice")
+    assert (hand.South.name, hand.West.name) == ("carol", "bob")
+
     alice.refresh_from_db()
-    bob.refresh_from_db()
     assert alice.current_hand is not None
-    assert bob.current_hand is not None
-    assert alice.current_hand.pk == bob.current_hand.pk
 
 
 @pytest.mark.django_db
 def test_only_room_members_can_start() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
-    bob = _human_player("bob")
-    assert _join_room(bob, room) == 302
+    _fill_room(room, ("bob", "carol", "dave"))
 
-    carol = _human_player("carol")
+    carol = _human_player("carol2")
     response = _client_for(carol).post(
         reverse("app:room-start", kwargs={"code": room.join_code})
     )
@@ -155,7 +225,8 @@ def test_a_started_room_sends_its_members_to_their_hand() -> None:
     room = _create_room(alice)
     bob = _human_player("bob")
     assert _join_room(bob, room) == 302
-    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+    _fill_room(room, ("carol", "dave"))
+    _start(room, alice)
 
     response = _client_for(bob).get(
         reverse("app:room", kwargs={"code": room.join_code})
@@ -171,7 +242,7 @@ def test_an_unknown_room_code_is_a_404() -> None:
 
 
 @pytest.mark.django_db
-def test_the_room_state_endpoint_notices_a_second_pair_joining() -> None:
+def test_the_room_state_endpoint_notices_a_second_player_joining() -> None:
     """The room page polls this; it has to change so the page knows to reload."""
     alice = _human_player("alice")
     room = _create_room(alice)
@@ -188,12 +259,26 @@ def test_the_room_state_endpoint_notices_a_second_pair_joining() -> None:
 
 
 @pytest.mark.django_db
+def test_the_room_state_endpoint_changes_when_somebody_moves_seat() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    state_url = reverse("app:room-state", kwargs={"code": room.join_code})
+
+    before = Client().get(state_url).json()["state"]
+    assert _sit(alice, room, "W") == 302
+    after = Client().get(state_url).json()["state"]
+
+    assert after != before
+
+
+@pytest.mark.django_db
 def test_the_room_state_endpoint_sends_a_seated_viewer_to_their_hand() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
     bob = _human_player("bob")
     assert _join_room(bob, room) == 302
-    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+    _fill_room(room, ("carol", "dave"))
+    _start(room, alice)
 
     payload = _client_for(alice).get(
         reverse("app:room-state", kwargs={"code": room.join_code})
@@ -233,15 +318,14 @@ def _play_out_room(room: Tournament) -> None:
 def test_a_finished_room_offers_another_with_the_same_code_and_players() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
-    bob = _human_player("bob")
-    assert _join_room(bob, room) == 302
-    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+    _fill_room(room, ("bob", "carol", "dave"))
+    _start(room, alice)
 
     _play_out_room(room)
     assert room.is_complete
 
     code = room.join_code
-    response = _client_for(bob).post(reverse("app:room-again", kwargs={"code": code}))
+    response = _client_for(alice).post(reverse("app:room-again", kwargs={"code": code}))
     assert response.status_code == 302
 
     promoted = Tournament.objects.get(join_code=code)
@@ -249,14 +333,12 @@ def test_a_finished_room_offers_another_with_the_same_code_and_players() -> None
     assert promoted.is_private
     assert not promoted.is_complete
     assert not promoted.hands().exists()
-    assert TournamentSignup.objects.filter(tournament=promoted).count() == 4
-
-    signed_up = set(
-        TournamentSignup.objects.filter(tournament=promoted).values_list(
-            "player__user__username", flat=True
-        )
-    )
-    assert {"alice", "bob"} <= signed_up
+    assert sorted(name for name in _seats(promoted).values() if name) == [
+        "alice",
+        "bob",
+        "carol",
+        "dave",
+    ]
 
     room.refresh_from_db()
     assert room.join_code is None
@@ -266,13 +348,12 @@ def test_a_finished_room_offers_another_with_the_same_code_and_players() -> None
 def test_a_finished_room_is_not_restarted_for_outsiders() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
-    bob = _human_player("bob")
-    assert _join_room(bob, room) == 302
-    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
+    _fill_room(room, ("bob", "carol", "dave"))
+    _start(room, alice)
     _play_out_room(room)
 
-    carol = _human_player("carol")
-    response = _client_for(carol).post(
+    erin = _human_player("erin")
+    response = _client_for(erin).post(
         reverse("app:room-again", kwargs={"code": room.join_code})
     )
     assert response.status_code == 403
@@ -310,30 +391,46 @@ def test_the_lobby_lists_a_room_you_are_in() -> None:
 
 
 @pytest.mark.django_db
-def test_the_tournament_state_endpoint_notices_a_new_signup() -> None:
+def test_leaving_frees_your_seat() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
-    state_url = reverse("app:tournament-state", kwargs={"pk": room.pk})
 
-    before = Client().get(state_url).json()["state"]
+    response = _client_for(alice).post(
+        reverse("app:room-leave", kwargs={"code": room.join_code})
+    )
+    assert response.status_code == 302
+    assert all(name is None for name in _seats(room).values())
 
+@pytest.mark.django_db
+def test_only_the_owner_can_put_a_bot_in_a_seat() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
     bob = _human_player("bob")
     assert _join_room(bob, room) == 302
 
-    after = Client().get(state_url).json()["state"]
-    assert after != before
+    # Bob (not the owner) asks for a bot: nothing happens.
+    assert _sit_bot(bob, room, "E") == 302
+    assert _seats(room)["E"] is None
+
+    # Alice (the owner) can fill the seat with a computer.
+    assert _sit_bot(alice, room, "E") == 302
+    assert _seats(room)["E"] is not None
+    bot = room.room_seats.get(seat="E").player
+    assert bot is not None and bot.synthetic
+
+    # And can take it back out again.
+    assert _sit_bot(alice, room, "E") == 302
+    assert _seats(room)["E"] is None
 
 
 @pytest.mark.django_db
-def test_the_tournament_state_endpoint_sends_a_seated_viewer_to_their_hand() -> None:
+def test_a_second_bot_does_not_reuse_the_first_one() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
-    bob = _human_player("bob")
-    assert _join_room(bob, room) == 302
-    _client_for(alice).post(reverse("app:room-start", kwargs={"code": room.join_code}))
 
-    payload = _client_for(alice).get(
-        reverse("app:tournament-state", kwargs={"pk": room.pk})
-    ).json()
+    for seat in ("E", "S", "W"):
+        assert _sit_bot(alice, room, seat) == 302
 
-    assert "/hand/" in (payload["redirect"] or "")
+    bots = [room.room_seats.get(seat=seat).player for seat in ("E", "S", "W")]
+    assert all(bot is not None and bot.synthetic for bot in bots)
+    assert len({bot.pk for bot in bots}) == 3

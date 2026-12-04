@@ -32,12 +32,29 @@
     {% include "hand-status-banner.html" %}
 
     {% if result_headline %}
-        <section class="panel hand-result">
-            <div class="panel-title">这一副的结果</div>
+        <section class="panel hand-result{% if result_side %} hand-result--{{ result_side|lower }}{% endif %}{% if result_viewer_won %} hand-result--won{% endif %}{% if result_viewer_lost %} hand-result--lost{% endif %}">
+            <div class="hand-result__badge">
+                {% if result_viewer_won %}
+                    <span class="hand-result__trophy">🏆</span> 这一副你赢了
+                {% elif result_viewer_lost %}
+                    这一副你输了
+                {% else %}
+                    这一副的结果
+                {% endif %}
+            </div>
+            <div class="hand-result__main">
+                <div class="hand-result__side">{{ result_side_label }}</div>
+                {% if result_points_abs %}
+                    <div class="hand-result__points">+{{ result_points_abs }}</div>
+                {% endif %}
+            </div>
             <p class="hand-result__headline">{{ result_headline }}</p>
-            {% if result_points %}<p class="hand-result__points">{{ result_points }}</p>{% endif %}
+            <p class="hand-result__detail">
+                {% if result_contract_text %}{{ result_contract_text }} · {% endif %}
+                {% if result_tricks %}{{ result_declarer }} 拿 {{ result_tricks }} 墩{% endif %}
+            </p>
             {% if board_rank %}
-                <p class="page-sub mb-0">
+                <p class="hand-result__rank">
                     这副牌共有 {{ board_ranked_hands }} 桌打出结果，南北方向排第 {{ board_rank }}。
                 </p>
             {% endif %}

@@ -241,6 +241,7 @@ class TournamentManager(models.Manager):
         kwargs.setdefault(
             "signup_deadline", timezone.now() + PRIVATE_ROOM_SIGNUP_WINDOW
         )
+        kwargs.setdefault("boards_per_round_per_table", 4)
         wanted_code = kwargs.pop("join_code", None)
         with transaction.atomic():
             if wanted_code is not None:
@@ -306,6 +307,14 @@ class Tournament(models.Model):
 
     completed_at = models.DateTimeField(null=True, blank=True)
 
+    room_owner = models.ForeignKey(
+        "Player",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="owned_rooms",
+        db_comment="For a private room: the player who created it, and the only one who may set the board count",
+    )
     is_private = models.BooleanField(
         default=False,
         db_comment="Private rooms are joined by invite code and never listed publicly.",
@@ -943,3 +952,48 @@ class TournamentAdmin(admin.ModelAdmin):
             if obj.play_completion_deadline
             else None
         )
+
+
+ROOM_SEATS = ("N", "E", "S", "W")
+ROOM_SEAT_LABELS = {"N": "北", "E": "东", "S": "南", "W": "西"}
+ROOM_PARTNER_SEAT = {"N": "S", "S": "N", "E": "W", "W": "E"}
+
+
+class RoomSeat(models.Model):
+    """Who sits where in a private room, before the first card is dealt.
+
+    A private room is four seats at one table: North and South are partners, East
+    and West are partners.  People join one seat at a time -- no bot partner is
+    invented for them -- and may move to any free seat until the room starts.
+    """
+
+    SEATS = ROOM_SEATS
+    SEAT_LABELS = ROOM_SEAT_LABELS
+    PARTNER_SEAT = ROOM_PARTNER_SEAT
+
+    tournament = models.ForeignKey(
+        "Tournament", on_delete=models.CASCADE, related_name="room_seats"
+    )
+    seat = models.CharField(
+        max_length=1, choices=[(seat, ROOM_SEAT_LABELS[seat]) for seat in ROOM_SEATS]
+    )
+    player = models.ForeignKey(
+        "Player",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="room_seats",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tournament", "seat"],
+                name="%(app_label)s_%(class)s_one_player_per_seat",
+            ),
+        ]
+        ordering = ["seat"]
+
+    def __str__(self) -> str:
+        occupant = self.player.name if self.player is not None else "空"
+        return f"{self.SEAT_LABELS[self.seat]} {occupant}"

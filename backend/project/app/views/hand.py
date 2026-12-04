@@ -281,7 +281,7 @@ def _three_by_three_trick_display_context_for_hand(
             # "__" stays in the markup because the tests look for it; CSS hides it.
             return (
                 f'<span class="trick-name">{player}</span>'
-                f'<div {class_attribute} data-card="__"><span>__</span></div>'
+                f'<div {class_attribute} data-card="__" data-seat="{direction}"><span>__</span></div>'
             )
 
         # Same face as a card in hand, just smaller -- so a played card does not
@@ -290,12 +290,13 @@ def _three_by_three_trick_display_context_for_hand(
         return (
             f'<span class="trick-name">{player}</span>'
             f'<div class="{played_classes}" '
-            f'data-card="{card.serialize()}">{_card_face(card)}</div>'
+            f'data-card="{card.serialize()}" data-seat="{direction}">{_card_face(card)}</div>'
         )
 
     arrow = ""
     if lead_came_from is not None:
-        arrow = {"N": "↑", "E": "→", "S": "↓", "W": "←"}[lead_came_from.value]
+        glyph = {"N": "↑", "E": "→", "S": "↓", "W": "←"}[lead_came_from.value]
+        arrow = f'<span class="trick-arrow" data-lead="{lead_came_from.value}">{glyph}</span>'
 
     return {
         "three_by_three_trick_display": {
@@ -303,7 +304,7 @@ def _three_by_three_trick_display_context_for_hand(
                 ["", c(rules.seat.Seat.NORTH.value), ""],
                 [
                     c(rules.seat.Seat.WEST.value),
-                    f"<span>{arrow}</span>",
+                    arrow,
                     c(rules.seat.Seat.EAST.value),
                 ],
                 ["", c(rules.seat.Seat.SOUTH.value), ""],
@@ -714,6 +715,13 @@ def _hand_result_context(
         "result_headline": "",
         "result_points": "",
         "result_side": "",
+        "result_side_label": "",
+        "result_points_abs": 0,
+        "result_contract_text": "",
+        "result_declarer": "",
+        "result_tricks": 0,
+        "result_viewer_won": False,
+        "result_viewer_lost": False,
         "board_rank": None,
         "board_ranked_hands": 0,
         "is_practice": hand.board.group == app.models.common.PRACTICE_BOARD_GROUP,
@@ -734,6 +742,33 @@ def _hand_result_context(
     else:
         context["result_points"] = f"庄家方 +{score.total}"
         context["result_side"] = "NS"
+
+    context["result_side_label"] = "南北" if context["result_side"] == "NS" else "东西"
+    context["result_points_abs"] = abs(score.total)
+
+    contract = hand.get_xscript().auction.status
+    if getattr(contract, "declarer", None) is not None:
+        context["result_contract_text"] = app.zh.contract_text(contract)
+        context["result_declarer"] = contract.declarer.name
+        tricks = (
+            score.north_south_tricks
+            if context["result_side"] == "NS"
+            else score.east_west_tricks
+        )
+        context["result_tricks"] = tricks
+
+    if viewer is not None:
+        viewer_side = next(
+            (
+                "NS" if seat in ("North", "South") else "EW"
+                for seat in app.models.common.attribute_names
+                if getattr(hand, seat).pk == viewer.pk
+            ),
+            None,
+        )
+        if viewer_side is not None:
+            context["result_viewer_won"] = viewer_side == context["result_side"]
+            context["result_viewer_lost"] = viewer_side != context["result_side"]
 
     if hand.board.group != app.models.common.PRACTICE_BOARD_GROUP:
         rank, count = _board_rank(hand)
@@ -771,6 +806,29 @@ def _board_rank(hand: app.models.Hand) -> tuple[int | None, int]:
     return rank, len(scored)
 
 
+_CLOCKWISE_SEATS = ["N", "E", "S", "W"]
+_SEAT_LETTER_BY_NAME = {"North": "N", "East": "E", "South": "S", "West": "W"}
+_DISPLAY_POSITION_BY_OFFSET = {0: "south", 1: "west", 2: "north", 3: "east"}
+
+
+def seat_positions_for(viewer_seat_name: str | None) -> dict[str, str]:
+    """Actual seat name -> where it is drawn on screen.
+
+    The table is shown first-person: your seat at the bottom, partner at the top.
+    A spectator (no seat) gets the conventional North-at-the-top layout.
+    """
+    if viewer_seat_name is None:
+        return {"North": "north", "East": "east", "South": "south", "West": "west"}
+
+    viewer = _SEAT_LETTER_BY_NAME[viewer_seat_name]
+    base = _CLOCKWISE_SEATS.index(viewer)
+    return {
+        name: _DISPLAY_POSITION_BY_OFFSET[
+            (_CLOCKWISE_SEATS.index(letter) - base) % 4
+        ]
+        for name, letter in _SEAT_LETTER_BY_NAME.items()
+    }
+
 def _interactive_view(request: AuthedHttpRequest, hand: app.models.Hand) -> HttpResponse:
     as_viewed_by = request.user.player
 
@@ -789,6 +847,11 @@ def _interactive_view(request: AuthedHttpRequest, hand: app.models.Hand) -> Http
 
     if as_viewed_by is not None:
         context |= _bidding_box_context_for_hand(as_viewed_by=as_viewed_by, hand=hand)
+
+    viewers_seat = context.get("viewers_seat")
+    context["seat_positions"] = seat_positions_for(
+        getattr(viewers_seat, "name", None)
+    )
 
     return TemplateResponse(request, "interactive_hand.html", context=context)
 
