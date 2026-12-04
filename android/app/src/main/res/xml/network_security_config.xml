@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Why this file exists: the tunnel serves a self-signed certificate, which Android
-  rejects by default -- the WebView would show a blank page with no error the player can
-  act on.  Pinning the certificate here scopes the trust to this one app; the phone's
+  rejects by default, and the WebView would show a blank page with no error the player
+  can act on. Pinning the certificate here scopes the trust to this one app; the phone's
   system trust store is left alone.
 
   src="system" stays in the list so that a properly signed certificate (Let's Encrypt,
   Cloudflare Tunnel) keeps working after the club moves off the self-signed one, without
   rebuilding the app.
 
-  cleartextTrafficPermitted="false": the app talks https only.  Plain http would also
+  cleartextTrafficPermitted="false": the app talks https only. Plain http would also
   break login, because Django marks its session cookies Secure.
 -->
 <network-security-config>
