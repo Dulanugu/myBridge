@@ -12,7 +12,7 @@
             <tbody>
                 {% for tournament in open_tournaments %}
                     <tr>
-                        <td>第 {{ tournament.display_number }} 场</td>
+                        <td>{{ tournament.short_string }}</td>
                         <td>{{ tournament.signup_count }} 人</td>
                         <td>{{ tournament.signup_deadline }}</td>
                         <td><a href="{% url 'app:tournament' pk=tournament.pk %}">进入</a></td>

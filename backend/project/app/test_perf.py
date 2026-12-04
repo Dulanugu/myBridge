@@ -62,7 +62,9 @@ def test_tournament_detail_view_doesnt_do_a_shitton_of_queries(
     assert p is not None
     request.user = p.user
 
-    with django_assert_max_num_queries(13):
+    # 16, not 13: a running tournament now shows live standings (completed hands and
+    # director adjustments) plus the signup pair count that the signup panel shows.
+    with django_assert_max_num_queries(16):
         tournament_view(cast(AuthedHttpRequest, request), "1")
 
 

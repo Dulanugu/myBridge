@@ -17,7 +17,9 @@
          data-live-poll-interval="3000"></div>
     <header class="page-head">
         <div>
-            <h1 class="page-title">第 {{ tournament.display_number }} 场</h1>
+            <h1 class="page-title">
+                {% if tournament.name %}{{ tournament.name }}{% else %}第 {{ tournament.display_number }} 场{% endif %}
+            </h1>
             <p class="page-sub">
                 {{ tournament.status_display }}
                 {% if tournament.status_str == "Complete" %}
@@ -50,12 +52,34 @@
                     {{ speed_things_up_button }}
                 </form>
             {% endif %}
+            {% if can_delete %}
+                <form action="{% url 'app:tournament-delete' pk=tournament.pk %}"
+                      method="post"
+                      class="m-0"
+                      onsubmit="return confirm('删除这场比赛？删除后不能恢复。')">
+                    {% csrf_token %}
+                    <button class="btn btn-sm btn-outline-danger" type="submit">删除比赛</button>
+                </form>
+            {% endif %}
             {% if can_direct %}
                 <a class="btn btn-sm btn-outline-warning"
                    href="{% url 'app:director-dashboard' pk=tournament.pk %}">裁判台</a>
             {% endif %}
         </div>
     </header>
+
+    <section class="panel">
+        <div class="panel-title">比赛规程</div>
+        <p class="page-sub mb-0">
+            {% if tournament.is_private %}
+                第 {{ tournament.first_board_number }}–第 {{ tournament.first_board_number|add:tournament.boards_per_round_per_table|add:"-1" }} 副
+            {% else %}
+                每对打 {{ tournament.boards_per_round_per_table }} 副，从第 {{ tournament.first_board_number }} 副开始
+            {% endif %}
+            · 复式记分（比赛分）
+            · 每副节奏 {{ tournament.tempo_seconds }} 秒
+        </p>
+    </section>
 
     {% if is_paused %}
         <div class="alert alert-warning">比赛已由裁判暂停，恢复前谁都不能叫牌或出牌。</div>
@@ -99,9 +123,23 @@
                 <a href="{% url 'app:tournament-pbn' pk=tournament.pk %}">导出 PBN</a>
             </div>
         </section>
+    {% elif tournament.status_str == "Running" %}
+        <section class="panel">
+            <div class="panel-title">实时成绩</div>
+            {% ifexists matchpoint_score_table %}
+                {% include "matchpoint-table-partial.html#matchpoint-table-partial" %}
+                <p class="page-sub mt-2 mb-0">按已打完的牌计算；比赛进行中，名次会变。</p>
+            {% else %}
+                <p class="page-sub mb-0">还没有打完的牌。</p>
+            {% endifexists %}
+        </section>
+
     {% elif tournament.status_str == "OpenForSignup" %}
         <section class="panel">
-            <div class="panel-title">已报名牌手</div>
+            <div class="panel-title">
+                已报名牌手
+                <span class="room-count">{{ signup_pair_count }} 对 · 约 {{ signup_table_count }} 桌</span>
+            </div>
             <div class="table-responsive">
                 <table id="player-list" class="table table-hover">
                     <thead>

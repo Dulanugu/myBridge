@@ -1,6 +1,8 @@
+import datetime
 import functools
 import hashlib
 import logging
+import math
 from typing import Any, cast
 
 import django.contrib.messages as django_web_messages
@@ -30,6 +32,14 @@ from app.views.misc import AuthedHttpRequest
 from .misc import logged_in_as_player_required
 
 logger = logging.getLogger(__name__)
+
+_DEADLINE_CHOICES = {
+    30: "30 分钟后",
+    60: "1 小时后",
+    120: "2 小时后",
+    240: "4 小时后",
+    1440: "明天这个时候",
+}
 
 
 def annotate_grid_with_hand_links(
@@ -196,6 +206,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         return HttpResponseRedirect(
             reverse("app:room", kwargs={"code": t.join_code})
         )
+    signed_up_pairs = list(t.signed_up_pairs())
     context = {
         "tournament": t,
         "state_url": reverse("app:tournament-state", kwargs={"pk": t.pk}),
@@ -203,8 +214,14 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "button": "",
         "comment": "",
         "signed_up_players": app.models.TournamentSignup.objects.filter(tournament=t),
+        "signup_pair_count": len(signed_up_pairs),
+        "signup_table_count": (len(signed_up_pairs) + 1) // 2,
         "speed_things_up_button": "",
         "can_direct": viewer is not None and viewer.is_director,
+        "can_delete": viewer is not None
+        and not t.is_private
+        and (viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk))
+        and not t.hands().exists(),
         "is_paused": t.is_paused,
     }
     if t.signup_deadline_has_passed():
@@ -221,9 +238,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                 context["movement_headers"] = tab_dict["headers"]
                 context["movement_rows"] = tab_dict["rows"]
 
-                if t.is_complete:
-                    import math
-
+                if t.hands().exists():
                     items = t.matchpoints_by_pair().items()
                     l_o_d = []
                     for pair, score in items:
@@ -256,10 +271,18 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                     # percentage at all (nothing to compare against) sorts last.
                     l_o_d.sort(key=lambda x: cast(float, x["percentage_value"]), reverse=True)
 
-                    # Sorted already, so the rank is just the position. Ties would
-                    # ideally share a number; nobody has complained about that yet.
+                    # Standard competition ranking: equal percentages share a place
+                    # and the next pair skips ahead (1, 1, 3, ...).
+                    last_value = None
+                    last_rank = 0
                     for position, row in enumerate(l_o_d, start=1):
-                        row["rank"] = position
+                        value = cast(float, row["percentage_value"])
+                        if last_value is not None and value == last_value:
+                            row["rank"] = last_rank
+                        else:
+                            row["rank"] = position
+                            last_rank = position
+                        last_value = value
 
                     context["adjusted_score_explanation"] = _adjusted_score_explanation(t)
 
@@ -332,33 +355,114 @@ def tournament_list_view(request: AuthedHttpRequest) -> TemplateResponse:
 
     context = {"tournament_list": all_, "description": "", "button": ""}
 
-    if not app.models.Tournament.objects.open_for_signups().exists():
-        context["button"] = SafeString(
-            """<button class="btn btn-primary" type="submit">新建比赛</button>"""
-        )
+    # Several public tournaments may be open at once, so the button is always there.
+    context["button"] = SafeString(
+        """<a class="btn btn-primary" href="/tournament/new/">新建比赛</a>"""
+    )
 
     return TemplateResponse(request=request, template="tournament_list.html", context=context)
 
 
-@require_http_methods(["POST"])
+@require_http_methods(["GET", "POST"])
 @logged_in_as_player_required()
 def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
-    tournament, _ = app.models.Tournament.objects.get_or_create_tournament_open_for_signups()
+    """Create a public tournament: name it, pick the boards, set the signup window."""
+    if request.method == "GET":
+        return TemplateResponse(
+            request,
+            "tournament_new.html",
+            context={
+                "name": "",
+                "boards": 4,
+                "first_board": 1,
+                "deadline_minutes": 60,
+                "deadline_choices": _DEADLINE_CHOICES,
+            },
+        )
 
-    # Sign the creator (and their partner) up, so "I made it, I'm in it" holds
-    # without a separate click. Skip quietly if they can't be enrolled -- no
-    # partner, already seated, etc.
-    creator = request.user.player
-    if creator is not None:
-        try:
-            tournament.sign_up_player_and_partner(creator)
-        except app.models.tournament.TournamentSignupError as e:
-            logger.debug("Not auto-enrolling %s in %s: %s", creator, tournament, e)
+    errors: list[str] = []
+    name = (request.POST.get("name") or "").strip()[:80]
 
-    # Land on the tournament's own page, where the "报名参赛" / "提前开赛" buttons
-    # are, rather than the list -- otherwise it's easy to miss
-    # during the signup window and the clock fills the tournament with bots.
-    return HttpResponseRedirect(reverse("app:tournament", kwargs={"pk": tournament.pk}))
+    try:
+        boards = int(request.POST.get("boards") or 0)
+    except ValueError:
+        boards = 0
+    if not (1 <= boards <= 64):
+        errors.append("打几副要在 1 到 64 之间。")
+
+    try:
+        first_board = int(request.POST.get("first_board") or 0)
+    except ValueError:
+        first_board = 0
+    if not (1 <= first_board <= 100):
+        errors.append("起始牌副要在 1 到 100 之间。")
+
+    try:
+        deadline_minutes = int(request.POST.get("deadline_minutes") or 0)
+    except ValueError:
+        deadline_minutes = 0
+    if deadline_minutes not in _DEADLINE_CHOICES:
+        errors.append("报名截止时间不对。")
+
+    if errors:
+        for message in errors:
+            django_web_messages.error(request, message)
+        return TemplateResponse(
+            request,
+            "tournament_new.html",
+            context={
+                "boards": boards or 4,
+                "first_board": first_board or 1,
+                "deadline_minutes": deadline_minutes or 60,
+                "deadline_choices": _DEADLINE_CHOICES,
+                "name": name,
+            },
+        )
+
+    tournament = app.models.Tournament.objects.create(
+        is_private=False,
+        name=name,
+        boards_per_round_per_table=boards,
+        first_board_number=first_board,
+        signup_deadline=timezone.now() + datetime.timedelta(minutes=deadline_minutes),
+        created_by=request.user.player,
+    )
+
+    django_web_messages.success(
+        request, f"比赛「{tournament.short_string()}」建好了，可以报名了。"
+    )
+    return HttpResponseRedirect(
+        reverse("app:tournament", kwargs={"pk": tournament.pk})
+    )
+
+
+@require_http_methods(["POST"])
+@logged_in_as_player_required()
+def tournament_delete_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
+    """Delete a public tournament you created (or any, if you are a director).
+
+    Refuses once a single hand exists: deleting a played event would take its results
+    with it, and a formal event's record has to outlive the button.
+    """
+    t: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    viewer: app.models.Player | None = request.user.player
+
+    if t.is_private:
+        return Forbid("私人房间请用房间页的退出/结束，不是这里删。")
+
+    if viewer is None or not (
+        viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk)
+    ):
+        return Forbid("只有建这场比赛的人或裁判能删除它。")
+
+    if t.hands().exists():
+        django_web_messages.error(request, "这场已经发过牌了，不能删除。")
+        return HttpResponseRedirect(reverse("app:tournament", kwargs={"pk": t.pk}))
+
+    label = t.short_string()
+    t.delete()
+    django_web_messages.success(request, f"比赛「{label}」已删除。")
+    return HttpResponseRedirect(reverse("app:tournament-list"))
 
 
 @require_http_methods(["POST"])

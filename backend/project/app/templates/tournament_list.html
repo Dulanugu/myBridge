@@ -16,10 +16,7 @@
             <p class="page-sub">{{ description|default:"报名、进行中、已完成的比赛都在这里" }}</p>
         </div>
         {% ifexists button %}
-            <form action="{% url 'app:new-tournament' %}" method="post" class="m-0">
-                {% csrf_token %}
-                {{ button }}
-            </form>
+            <a class="btn btn-primary" href="{% url 'app:new-tournament' %}">新建比赛</a>
         {% endifexists %}
     </header>
     <div class="panel">
@@ -41,7 +38,7 @@
                             <tr {% if tournament.status_str == "OpenForSignup" %}class="throb-div"{% endif %}>
                                 <th>{{ tournament.display_number }}</th>
                                 <td>
-                                    <a href="{% url 'app:tournament' pk=tournament.pk %}">{{ tournament }}</a>
+                                    <a href="{% url 'app:tournament' pk=tournament.pk %}">{{ tournament.short_string }}</a>
                                 </td>
                                 <td>{{ tournament.status_display }}</td>
                                 <td>{{ tournament.tempo_seconds|floatformat:0 }} 秒</td>
