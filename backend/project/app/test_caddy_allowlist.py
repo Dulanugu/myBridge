@@ -21,6 +21,7 @@ def test_caddy_allows_what_django_serves() -> None:
         "/",
         "/robots.txt",
         "/manifest.webmanifest",
+        "/sw.js",
         "/hand/12/",
         "/tournaments.rss/",
         "/static/app/x.js",

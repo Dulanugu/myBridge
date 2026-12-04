@@ -7,8 +7,10 @@ ceremony.
 """
 
 import json
+from pathlib import Path
 
-from django.http import HttpRequest, HttpResponse
+from django.contrib.staticfiles import finders
+from django.http import HttpRequest, HttpResponse, HttpResponseNotFound
 from django.templatetags.static import static
 
 # Matches --green in app/static/app/bridge.css, which is the colour of the icons.
@@ -59,4 +61,22 @@ def manifest_view(request: HttpRequest) -> HttpResponse:
         json.dumps(_manifest(), ensure_ascii=False, indent=2),
         content_type="application/manifest+json",
         headers={"Cache-Control": "no-cache"},
+    )
+def service_worker_view(request: HttpRequest) -> HttpResponse:
+    found = finders.find("app/sw.js")
+    if found is None:
+        return HttpResponseNotFound("sw.js is missing from the static files")
+
+    return HttpResponse(
+        Path(found).read_bytes(),
+        content_type="text/javascript",
+        headers={
+            # The worker already lives at the root, but if it ever moves under a
+            # subdirectory this header keeps its scope at "/" instead of silently
+            # shrinking it to that directory.
+            "Service-Worker-Allowed": "/",
+            # The browser re-checks the worker on every load. Letting a proxy hold it
+            # for an hour would strand people on an old caching strategy.
+            "Cache-Control": "no-cache",
+        },
     )

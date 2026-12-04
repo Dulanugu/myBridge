@@ -42,3 +42,22 @@ def test_manifest_icons_exist_on_disk(purpose: str, db: None) -> None:
         assert icon["src"].startswith("/static/"), icon
         found = finders.find(icon["src"].removeprefix("/static/"))
         assert found, f"{icon['src']} is listed in the manifest but not in static files"
+
+def test_service_worker_is_served_from_the_root(db: None) -> None:
+    response = Client().get("/sw.js")
+
+    assert response.status_code == 200
+    assert response.headers["Content-Type"].startswith("text/javascript")
+    # Without this a worker that ever moves under a subdirectory silently loses the
+    # ability to control "/", which would take the whole PWA down without an error.
+    assert response.headers["Service-Worker-Allowed"] == "/"
+    assert "no-cache" in response.headers["Cache-Control"]
+    assert b"addEventListener(\"fetch\"" in response.content
+
+
+def test_service_worker_leaves_pages_to_the_network(db: None) -> None:
+    """The worker must not cache pages or endpoints -- see the comment at the top of sw.js."""
+    body = Client().get("/sw.js").content.decode()
+
+    assert 'url.pathname.startsWith("/static/")' in body
+    assert 'request.method !== "GET"' in body
