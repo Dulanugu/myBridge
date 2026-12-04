@@ -544,16 +544,7 @@ def _kick_bots(hand: app.models.Hand) -> None:
     need to move belong to whichever hand the tournament is playing now.
     """
     try:
-        if hand.is_complete or hand.is_abandoned:
-            targets = app.models.Hand.objects.filter(
-                board__tournament_id=hand.board.tournament_id,
-                is_complete=False,
-                abandoned_because__isnull=True,
-            )
-        else:
-            targets = [hand]
-        for target in targets:
-            app.practice.advance_bots(target)
+        app.practice.advance_bots_for_tournament(hand.board.tournament)
     except Exception:  # pragma: no cover - never break the human's turn over a bot bug
         logger.exception("Bots failed to follow up on %s", hand)
 
@@ -674,6 +665,22 @@ def hand_leave_view(request: HttpRequest, pk: PK) -> HttpResponse:
     return redirect("app:player", pk=player.pk)
 
 
+def _next_hand_url(hand: app.models.Hand, viewer: app.models.Player | None) -> str | None:
+    """Where to go after this finished board: the next one the viewer is in.
+
+    Finishing a board deals the next one at the table; the finished hand's own page
+    would otherwise leave the player sitting on the result screen.
+    """
+    if viewer is None or not (hand.is_complete or hand.is_abandoned):
+        return None
+    nxt = viewer.current_hand
+    if nxt is None or nxt.pk == hand.pk:
+        return None
+    if nxt.board.tournament_id != hand.board.tournament_id or nxt.is_complete:
+        return None
+    return reverse("app:hand-dispatch", kwargs={"pk": nxt.pk})
+
+
 def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand) -> HttpResponse:
     xscript = hand.get_xscript()
     a = xscript.auction
@@ -691,6 +698,7 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
         "history": _players_west_first_context_for_hand(hand),
         "terse_description": _terse_description(hand),
         "interaction_hint": app.readers.get_interaction_hint(hand=hand, viewer=None),
+        "next_hand_url": _next_hand_url(hand, getattr(request.user, "player", None)),
     }
 
     if c is Auction.PassedOut:
@@ -864,6 +872,7 @@ def _interactive_view(request: AuthedHttpRequest, hand: app.models.Hand) -> Http
             "trick_counts_string": app.readers.get_trick_counts_string(hand),
             "interaction_hint": app.readers.get_interaction_hint(hand=hand, viewer=as_viewed_by),
             "is_practice": hand.board.group == app.models.common.PRACTICE_BOARD_GROUP,
+            "next_hand_url": _next_hand_url(hand, as_viewed_by),
         }
         | _auction_context_for_hand(hand)
         | _claim_context_for_hand(hand=hand, viewer=as_viewed_by)

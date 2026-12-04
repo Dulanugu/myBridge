@@ -533,8 +533,7 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
     # Somebody has to move first; when that seat is a computer, let it answer now
     # rather than waiting for a human action that will never come.
     try:
-        for hand in tournament.hands():
-            app.practice.advance_bots(hand)
+        app.practice.advance_bots_for_tournament(tournament)
     except Exception:  # pragma: no cover - never fail the start over a bot bug
         logger.exception("Bots failed to open %s", tournament)
 
