@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+// Read the environment outside the android {} block: inside it, Groovy happily parses
+// `versionCode (expr).toInteger()` as `versionCode(...)` followed by `.toInteger()` on the
+// void return value, which fails with the unhelpful "Value is null".
+def versionCodeFromEnv = System.getenv('BRIDGE_VERSION_CODE')
+def versionNameFromEnv = System.getenv('BRIDGE_VERSION_NAME')
+def keystorePath = System.getenv('BRIDGE_KEYSTORE_PATH')
+
 android {
     namespace 'com.dulanugu.bridge'
     compileSdk 34
@@ -11,15 +18,14 @@ android {
         minSdk 24
         targetSdk 34
         // run_number from CI, so each build can be installed over the previous one.
-        versionCode (System.getenv('BRIDGE_VERSION_CODE') ?: '1').toInteger()
-        versionName System.getenv('BRIDGE_VERSION_NAME') ?: '1.0'
+        versionCode(versionCodeFromEnv ? versionCodeFromEnv.toInteger() : 1)
+        versionName(versionNameFromEnv ?: '1.0')
     }
 
     signingConfigs {
         release {
             // Absent when someone builds locally without the secrets; the APK then comes
             // out unsigned, which is fine for a compile check and useless for installing.
-            def keystorePath = System.getenv('BRIDGE_KEYSTORE_PATH')
             if (keystorePath) {
                 storeFile file(keystorePath)
                 storePassword System.getenv('BRIDGE_KEYSTORE_PASSWORD')
@@ -32,7 +38,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            if (System.getenv('BRIDGE_KEYSTORE_PATH')) {
+            if (keystorePath) {
                 signingConfig signingConfigs.release
             }
         }
