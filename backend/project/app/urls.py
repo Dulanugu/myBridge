@@ -28,6 +28,7 @@ from .views.hand import (
     open_access_toggle_view,
 )
 from .views.pbn import hand_pbn_view, import_pbn_view, tournament_pbn_view
+from .views.pwa import manifest_view, service_worker_view
 from .views.rooms import (
     room_again_view,
     room_boards_view,
@@ -124,6 +125,11 @@ urlpatterns = [
     ),
     path("players/", player.PlayerListView.as_view(), name="players"),
     path("robots.txt", robots_dot_txt, name="robots.txt"),
+    # Both PWA files must sit at the root, not under STATIC_URL: a Service Worker only
+    # controls pages below its own URL, and the manifest's scope is resolved against the
+    # manifest URL.  See app/views/pwa.py.
+    path("manifest.webmanifest", manifest_view, name="manifest"),
+    path("sw.js", service_worker_view, name="service-worker"),
     path("send_lobby_message/", lobby.send_lobby_message, name="send_lobby_message"),
 
     path("signup/", signup_view, name="signup"),

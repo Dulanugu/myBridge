@@ -20,6 +20,8 @@ def test_caddy_allows_what_django_serves() -> None:
     for path in [
         "/",
         "/robots.txt",
+        "/manifest.webmanifest",
+        "/sw.js",
         "/hand/12/",
         "/tournaments.rss/",
         "/static/app/x.js",
