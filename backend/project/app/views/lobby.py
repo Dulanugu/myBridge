@@ -50,7 +50,11 @@ def _my_rooms(viewer: Player | None) -> list[app.models.Tournament]:
 def _hands_in_progress(viewer: Player | None) -> list[app.models.Hand]:
     rv = []
     for hand in (
-        app.models.Hand.objects.filter(is_complete=False)
+        app.models.Hand.objects.filter(
+            is_complete=False,
+            abandoned_because__isnull=True,
+            board__tournament__completed_at__isnull=True,
+        )
         .select_related("board__tournament")
         .order_by("-last_action_time")[:12]
     ):
