@@ -8,6 +8,13 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <!-- Installing this as an app: the manifest names the icons and asks for a
+             standalone window; theme-color tints the Android status bar to match. -->
+        <meta name="theme-color" content="#1d8a4e">
+        <link rel="manifest" href="{% url 'app:manifest' %}">
+        <link rel="apple-touch-icon" href="{% static "app/icons/apple-touch-icon.png" %}">
+        <meta name="apple-mobile-web-app-title" content="桥牌">
+        <meta name="mobile-web-app-capable" content="yes">
         <title>
             {% block title %}
                 桥牌俱乐部
@@ -290,5 +297,16 @@
             e.preventDefault();
         }
     });
+    </script>
+    <script>
+    // Register the Service Worker (app/static/app/sw.js) so the site can be installed and
+    // its static files come from cache on the second visit.  A failed registration must
+    // not break the page: without a worker everything still works, it just can't be
+    // installed, and browsers only allow it over https or on localhost.
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+        });
+    }
     </script>
 </html>

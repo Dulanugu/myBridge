@@ -61,3 +61,11 @@ def test_service_worker_leaves_pages_to_the_network(db: None) -> None:
 
     assert 'url.pathname.startsWith("/static/")' in body
     assert 'request.method !== "GET"' in body
+def test_every_page_advertises_the_manifest_and_installs_the_worker(db: None) -> None:
+    body = Client().get("/").content.decode()
+
+    assert 'rel="manifest"' in body
+    assert "/manifest.webmanifest" in body
+    assert 'rel="apple-touch-icon"' in body
+    # Without this registration nothing is ever cached and the app is not installable.
+    assert "serviceWorker.register('/sw.js'" in body
