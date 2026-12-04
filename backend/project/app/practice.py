@@ -202,6 +202,33 @@ def create_practice_hand(
     return hand
 
 
+def advance_bots_for_tournament(tournament: app.models.Tournament) -> int:
+    """Advance whichever hand this tournament is waiting on a bot for.
+
+    Finishing a board deals the next one at the table, so one call to advance_bots()
+    can end a hand and silently leave the new one waiting.  Keep going until nobody
+    moves any more (a human is on turn, or the tournament is out of boards).
+    """
+    moved_total = 0
+    for _ in range(16):
+        hand = (
+            app.models.Hand.objects.filter(
+                board__tournament=tournament,
+                is_complete=False,
+                abandoned_because__isnull=True,
+            )
+            .order_by("pk")
+            .first()
+        )
+        if hand is None:
+            break
+        moved = advance_bots(hand)
+        moved_total += moved
+        if moved == 0:
+            break
+    return moved_total
+
+
 def advance_bots(hand: app.models.Hand) -> int:
     """Let every bot-controlled seat act, until it's a human's turn or the hand ends.
 
