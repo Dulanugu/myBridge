@@ -6,11 +6,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      build_image:
-        description: '同时验证后端镜像能否构建（约 8 分钟）'
-        type: boolean
-        default: false
 
 # 同一个 PR 连着推几次时，取消还没跑完的旧运行，只留最新那次。
 concurrency:
@@ -150,72 +145,9 @@ jobs:
   # ── 6. 后端镜像：手动触发，验证 Dockerfile 还能构建 ──────────────────
   backend-image:
     name: 构建后端镜像（手动触发）
-    if: github.event_name == 'workflow_dispatch' && inputs.build_image
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: docker build
         run: docker build -f backend/Dockerfile backend -t mybridge:ci
-
-  # ── 7. 安卓 APK：手动触发或打 tag ─────────────────────────────────
-  #
-  # 本机不用装 Android Studio：GitHub 的 ubuntu runner 自带 Android SDK，
-  # 这里只补 JDK 17 和 Gradle。签名密钥从 Secrets 取，产出的 APK 可以直接
-  # 覆盖安装上一个版本（签名不变）。
-  apk:
-    name: 构建安卓 APK
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: 取出签名密钥
-        env:
-          KEYSTORE_BASE64: ${{ secrets.BRIDGE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.BRIDGE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.BRIDGE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.BRIDGE_KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::缺少 BRIDGE_KEYSTORE_BASE64：没有它只能产出装不上的未签名 APK"
-            exit 1
-          fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bridge.keystore"
-          {
-            echo "BRIDGE_KEYSTORE_PATH=$RUNNER_TEMP/bridge.keystore"
-            echo "BRIDGE_KEYSTORE_PASSWORD=$STORE_PASSWORD"
-            echo "BRIDGE_KEY_ALIAS=$KEY_ALIAS"
-            echo "BRIDGE_KEY_PASSWORD=$KEY_PASSWORD"
-            # 每次构建 versionCode +1，手机才肯把新包当成"升级"而不是"冲突"。
-            echo "BRIDGE_VERSION_CODE=${GITHUB_RUN_NUMBER}"
-            echo "BRIDGE_VERSION_NAME=1.${GITHUB_RUN_NUMBER}"
-          } >> "$GITHUB_ENV"
-
-      - name: assembleRelease
-        working-directory: android
-        run: gradle --no-daemon assembleRelease
-
-      - name: 确认产物真的被签名了
-        working-directory: android
-        run: |
-          apk=app/build/outputs/apk/release/app-release.apk
-          ls -l app/build/outputs/apk/release/
-          test -f "$apk" || { echo "::error::没有产出 $apk"; exit 1; }
-          build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
-          "$build_tools/apksigner" verify --print-certs "$apk"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bridge-apk-${{ github.run_number }}
-          path: android/app/build/outputs/apk/release/*.apk
-          retention-days: 30

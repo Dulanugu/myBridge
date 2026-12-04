@@ -6,11 +6,14 @@
 
 ## 怎么出包
 
-GitHub → **Actions → CI → Run workflow**（分支选 `main`），或者推一个 `v*` tag。
-约 1 分钟，产物在运行页底部的 **Artifacts → bridge-apk-<编号>**。
+GitHub → **Actions** → 左侧选 **「安卓 APK」**（它是独立的一个 workflow，不在 CI 里）
+→ **Run workflow**。约 1 分钟，产物在运行页底部的 **Artifacts → bridge-apk-<编号>**。
+
+**普通 push 和 PR 都不会出包**（CI 只跑后端测试和 lint）。只有两种情况会构建：
+手动点上面的按钮，或者推一个 `v*` tag。
 
 job 里做的事：JDK 17 + Gradle 8.9 → 从 Secrets 解出签名密钥 →
-`gradle assembleRelease` → `apksigner verify`（没签名就红）→ 上传 artifact。
+`gradle assembleRelease` → `apksigner verify`（没签名就红）→ 上传 artifact（保留 90 天）。
 **本机不需要装 Android SDK 或 Android Studio。**
 
 ## 怎么装
@@ -49,4 +52,4 @@ job 里做的事：JDK 17 + Gradle 8.9 → 从 Secrets 解出签名密钥 →
   `start_url`；换了 frp 端口，或隧道证书的 CN 变了，要改地址 / 换
   `app/src/main/res/raw/bridge_ca.crt` 再出一次包。
 - **纯 WebView**：没有推送通知、没有相机扫码、没有离线可用（要接 Capacitor 插件）。
-- **PR 不会自动跑 apk job**（只在手动触发或打 tag 时跑），Android 代码改坏了要手动点一次才知道。
+- **改坏了 Android 代码，CI 不会告诉你**：apk job 只在手动触发时跑，得自己点一次。
