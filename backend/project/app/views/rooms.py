@@ -27,6 +27,7 @@ from django.views.decorators.http import require_http_methods
 
 import app.models
 import app.models.tournament
+import app.practice
 from app.views import Forbid
 from app.views.misc import AuthedHttpRequest, logged_in_as_player_required
 
@@ -77,12 +78,16 @@ def _ensure_seat_rows(tournament: app.models.Tournament) -> None:
 
 
 def _seats_for(tournament: app.models.Tournament) -> dict[str, app.models.Player | None]:
-    """seat letter -> the player sitting there, or None."""
+    """seat letter -> the player sitting there, or None.
+
+    Returned in table order (N, E, S, W) so "the first free seat" is predictable.
+    """
     _ensure_seat_rows(tournament)
-    return {
+    rows = {
         row.seat: row.player
         for row in tournament.room_seats.select_related("player__user").all()
     }
+    return {seat: rows.get(seat) for seat in app.models.RoomSeat.SEATS}
 
 
 def _seat_of(tournament: app.models.Tournament, player: app.models.Player | None) -> str | None:
@@ -524,6 +529,14 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
         return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
     _apply_chosen_seats(tournament, seats)
+
+    # Somebody has to move first; when that seat is a computer, let it answer now
+    # rather than waiting for a human action that will never come.
+    try:
+        for hand in tournament.hands():
+            app.practice.advance_bots(hand)
+    except Exception:  # pragma: no cover - never fail the start over a bot bug
+        logger.exception("Bots failed to open %s", tournament)
 
     player.refresh_from_db()
     if player.current_hand is not None:

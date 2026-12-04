@@ -9,6 +9,7 @@ from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
 import app.models
+import app.practice
 import app.zh
 from app import rules
 from app.views import Forbid
@@ -25,11 +26,22 @@ def _bots_follow(hand: app.models.Hand) -> None:
 
     Practice tables depend on this; the separate `ai_bot` poller would work too,
     but it adds a few seconds of lag and races with this code, so it is not run.
+
+    A finished hand deals the next board, so in that case the seats that need to
+    move belong to the new hand, not this one.
     """
     try:
-        import app.practice
-
-        app.practice.advance_bots(hand)
+        targets = [hand]
+        if hand.is_complete or hand.is_abandoned:
+            targets = list(
+                app.models.Hand.objects.filter(
+                    board__tournament_id=hand.board.tournament_id,
+                    is_complete=False,
+                    abandoned_because__isnull=True,
+                )
+            )
+        for target in targets:
+            app.practice.advance_bots(target)
     except Exception:  # pragma: no cover - never let a bot bug break the human's turn
         logger.exception("Bots failed to follow up on %s", hand)
 

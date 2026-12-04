@@ -8,7 +8,7 @@ from django.test import Client
 from django.urls import reverse
 
 import app.models.tournament
-from app.models import Player, RoomSeat, Tournament, TournamentSignup
+from app.models import Player, Tournament, TournamentSignup
 from app.testutils import play_out_hand
 
 
@@ -162,11 +162,9 @@ def test_starting_waits_for_four_players_then_honours_the_chosen_seats() -> None
     assert _join_room(carol, room) == 302
     assert _join_room(dave, room) == 302
 
-    # Put everyone somewhere deliberate: dave north, alice east, carol south, bob west.
-    assert _sit(dave, room, "N") == 302
-    assert _sit(alice, room, "E") == 302
-    assert _sit(carol, room, "S") == 302
-    assert _sit(bob, room, "W") == 302
+    # Joining fills the first free seat in table order: alice N, bob E, carol S,
+    # dave W.  The deal must line up with that.
+    assert _seats(room) == {"N": "alice", "E": "bob", "S": "carol", "W": "dave"}
 
     assert _start(room, alice) == 302
     assert room.hands().count() == 1
@@ -174,8 +172,8 @@ def test_starting_waits_for_four_players_then_honours_the_chosen_seats() -> None
 
     hand = room.hands().first()
     assert hand is not None
-    assert (hand.North.name, hand.East.name) == ("dave", "alice")
-    assert (hand.South.name, hand.West.name) == ("carol", "bob")
+    assert (hand.North.name, hand.East.name) == ("alice", "bob")
+    assert (hand.South.name, hand.West.name) == ("carol", "dave")
 
     alice.refresh_from_db()
     assert alice.current_hand is not None
@@ -408,19 +406,20 @@ def test_only_the_owner_can_put_a_bot_in_a_seat() -> None:
     bob = _human_player("bob")
     assert _join_room(bob, room) == 302
 
-    # Bob (not the owner) asks for a bot: nothing happens.
-    assert _sit_bot(bob, room, "E") == 302
-    assert _seats(room)["E"] is None
+    # Bob (not the owner) asks for a bot: nothing happens.  (Bob himself sits E,
+    # so use S, which is still free.)
+    assert _sit_bot(bob, room, "S") == 302
+    assert _seats(room)["S"] is None
 
     # Alice (the owner) can fill the seat with a computer.
-    assert _sit_bot(alice, room, "E") == 302
-    assert _seats(room)["E"] is not None
-    bot = room.room_seats.get(seat="E").player
+    assert _sit_bot(alice, room, "S") == 302
+    assert _seats(room)["S"] is not None
+    bot = room.room_seats.get(seat="S").player
     assert bot is not None and bot.synthetic
 
     # And can take it back out again.
-    assert _sit_bot(alice, room, "E") == 302
-    assert _seats(room)["E"] is None
+    assert _sit_bot(alice, room, "S") == 302
+    assert _seats(room)["S"] is None
 
 
 @pytest.mark.django_db
@@ -434,3 +433,36 @@ def test_a_second_bot_does_not_reuse_the_first_one() -> None:
     bots = [room.room_seats.get(seat=seat).player for seat in ("E", "S", "W")]
     assert all(bot is not None and bot.synthetic for bot in bots)
     assert len({bot.pk for bot in bots}) == 3
+
+@pytest.mark.django_db
+def test_a_bot_sitting_north_opens_the_auction_on_start() -> None:
+    """Regression: a bot in the first-to-act seat used to sit there forever."""
+    alice = _human_player("alice")
+    room = _create_room(alice)  # alice takes North
+    assert _sit(alice, room, "S") == 302
+    for seat in ("N", "E", "W"):
+        assert _sit_bot(alice, room, seat) == 302
+
+    assert _start(room, alice) == 302
+
+    hand = room.hands().first()
+    assert hand is not None
+    assert hand.North.synthetic
+    assert hand.calls.exists(), "the North bot never called"
+
+
+@pytest.mark.django_db
+def test_a_human_and_a_bot_can_be_partners() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)  # alice North
+    assert _sit_bot(alice, room, "S") == 302
+    bob = _human_player("bob")
+    assert _join_room(bob, room) == 302  # takes East
+    assert _sit_bot(alice, room, "W") == 302
+
+    assert _start(room, alice) == 302
+
+    hand = room.hands().first()
+    assert hand is not None
+    assert hand.North.partner == hand.South
+    assert hand.South.synthetic

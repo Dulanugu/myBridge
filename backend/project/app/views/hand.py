@@ -29,6 +29,7 @@ import app.bidding_notes
 import app.dds
 import app.kibitz
 import app.models
+import app.practice
 import app.readers
 import app.rendering
 import app.visibility
@@ -536,6 +537,27 @@ def bidding_box_buttons(
     return SafeString(f"""{top_button_group}{joined_rows}""")
 
 
+def _kick_bots(hand: app.models.Hand) -> None:
+    """Let computer seats answer right away after a human action.
+
+    A claim that ends the hand deals the next board, so in that case the seats that
+    need to move belong to whichever hand the tournament is playing now.
+    """
+    try:
+        if hand.is_complete or hand.is_abandoned:
+            targets = app.models.Hand.objects.filter(
+                board__tournament_id=hand.board.tournament_id,
+                is_complete=False,
+                abandoned_because__isnull=True,
+            )
+        else:
+            targets = [hand]
+        for target in targets:
+            app.practice.advance_bots(target)
+    except Exception:  # pragma: no cover - never break the human's turn over a bot bug
+        logger.exception("Bots failed to follow up on %s", hand)
+
+
 @require_http_methods(["POST"])
 @logged_in_as_player_required()
 def hand_claim_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
@@ -557,6 +579,7 @@ def hand_claim_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
         return redirect("app:hand-dispatch", pk=hand.pk)
 
     django_web_messages.info(request, f"你声称能拿 {tricks} 墩，等防守方确认。")
+    _kick_bots(hand)
     return redirect("app:hand-dispatch", pk=hand.pk)
 
 
@@ -583,6 +606,7 @@ def hand_claim_respond_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     except app.models.HandError as e:
         django_web_messages.error(request, str(e))
 
+    _kick_bots(hand)
     return redirect("app:hand-dispatch", pk=hand.pk)
 
 
