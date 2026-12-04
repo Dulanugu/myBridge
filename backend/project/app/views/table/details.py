@@ -31,17 +31,7 @@ def _bots_follow(hand: app.models.Hand) -> None:
     move belong to the new hand, not this one.
     """
     try:
-        targets = [hand]
-        if hand.is_complete or hand.is_abandoned:
-            targets = list(
-                app.models.Hand.objects.filter(
-                    board__tournament_id=hand.board.tournament_id,
-                    is_complete=False,
-                    abandoned_because__isnull=True,
-                )
-            )
-        for target in targets:
-            app.practice.advance_bots(target)
+        app.practice.advance_bots_for_tournament(hand.board.tournament)
     except Exception:  # pragma: no cover - never let a bot bug break the human's turn
         logger.exception("Bots failed to follow up on %s", hand)
 

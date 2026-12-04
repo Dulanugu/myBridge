@@ -8,6 +8,7 @@ from django.test import Client
 from django.urls import reverse
 
 import app.models.tournament
+import app.practice
 from app.models import Player, Tournament, TournamentSignup
 from app.testutils import play_out_hand
 
@@ -466,3 +467,24 @@ def test_a_human_and_a_bot_can_be_partners() -> None:
     assert hand is not None
     assert hand.North.partner == hand.South
     assert hand.South.synthetic
+
+@pytest.mark.django_db
+def test_bots_keep_playing_after_a_board_finishes() -> None:
+    """Finishing a board deals the next one; its first bot must not sit there."""
+    alice = _human_player("alice")
+    room = _create_room(alice)  # alice North, so board 1 opens with the human
+    for seat in ("E", "S", "W"):
+        assert _sit_bot(alice, room, seat) == 302
+    assert _start(room, alice) == 302
+
+    first = room.hands().first()
+    assert first is not None
+    play_out_hand(first)
+
+    room.refresh_from_db()
+    nxt = room.hands().filter(is_complete=False).first()
+    assert nxt is not None, "finishing a board should deal the next one"
+
+    app.practice.advance_bots_for_tournament(room)
+
+    assert nxt.calls.exists(), "the bot on turn in the new board never acted"

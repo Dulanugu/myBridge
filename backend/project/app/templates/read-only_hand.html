@@ -65,6 +65,9 @@
                         <button class="btn btn-primary" type="submit">再来一副</button>
                     </form>
                 {% endif %}
+                {% if next_hand_url %}
+                    <a class="btn btn-primary" href="{{ next_hand_url }}">下一副 →</a>
+                {% endif %}
                 <a class="btn btn-outline-secondary" href="{% url 'app:lobby' %}">回大厅</a>
                 <a class="btn btn-outline-secondary" href="{% url 'app:hand-list' %}">看所有牌局</a>
             </div>
@@ -160,6 +163,12 @@
     {% endif %}
 {% endblock content %}
 {% block scripts %}
+    {% if next_hand_url %}
+        <script>
+            // Give the result a few seconds, then carry on with the next board.
+            setTimeout(function () { window.location.href = "{{ next_hand_url|escapejs }}"; }, 8000);
+        </script>
+    {% endif %}
     {# Rides the page's single connection, opened in base.html -- which a finished hand #}
     {# doesn't have, hence the second half of this condition. #}
     {% if user.is_authenticated and not hand.is_complete and not hand.is_abandoned %}
