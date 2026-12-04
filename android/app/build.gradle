@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.dulanugu.bridge'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.dulanugu.bridge"
+        minSdk 24
+        targetSdk 34
+        // run_number from CI, so each build can be installed over the previous one.
+        versionCode (System.getenv('BRIDGE_VERSION_CODE') ?: '1').toInteger()
+        versionName System.getenv('BRIDGE_VERSION_NAME') ?: '1.0'
+    }
+
+    signingConfigs {
+        release {
+            // Absent when someone builds locally without the secrets; the APK then comes
+            // out unsigned, which is fine for a compile check and useless for installing.
+            def keystorePath = System.getenv('BRIDGE_KEYSTORE_PATH')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('BRIDGE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('BRIDGE_KEY_ALIAS')
+                keyPassword System.getenv('BRIDGE_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('BRIDGE_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

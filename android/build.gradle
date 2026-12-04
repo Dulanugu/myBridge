@@ -1,0 +1,4 @@
+// AGP 8.5 needs Gradle 8.7+, JDK 17 and compileSdk 34; the CI job pins all three.
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

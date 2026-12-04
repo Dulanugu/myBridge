@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">桥牌</string>
+    <!--
+      The club's public entry point: the frp tunnel's https port, which the TLS proxy
+      answers with the self-signed certificate pinned in res/raw/bridge_ca.pem.  Changing
+      the host or port means rebuilding the app.
+    -->
+    <string name="start_url" translatable="false">https://frp-end.com:34891</string>
+</resources>
