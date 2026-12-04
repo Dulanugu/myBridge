@@ -21,7 +21,7 @@ from .player import (
 )
 from .signups import TournamentSignup, TournamentWithdrawal
 from .teaching import LessonProgress
-from .tournament import Tournament
+from .tournament import RoomSeat, Tournament
 
 __all__ = [
     "Board",
@@ -36,6 +36,7 @@ __all__ = [
     "NoMoreBoards",
     "PartnerException",
     "Player",
+    "RoomSeat",
     "PlayerException",
     "ScoreAdjustment",
     "SeatException",

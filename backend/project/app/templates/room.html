@@ -22,7 +22,7 @@
                 {% if is_started %}
                     已开赛。
                 {% else %}
-                    两对（4 个人）到齐后点「开赛」，每人发 3 副牌。
+                    坐满 4 个人，选好副数，点「开赛」。
                 {% endif %}
             </p>
         </div>
@@ -62,36 +62,75 @@
 
     <section class="panel">
         <div class="panel-title">
-            人员
-            <span class="room-count">{{ total_players }} / {{ capacity|add:capacity }} 人 · {{ pairs|length }} / {{ capacity }} 对</span>
+            牌桌
+            <span class="room-count">{{ occupied }} / {{ capacity }} 人 · {{ boards_per_round }} 副牌</span>
         </div>
-        <div class="room-pairs">
-            {% for pair in pair_slots %}
-                <div class="room-pair{% if not pair %} room-pair--empty{% endif %}">
-                    <div class="room-pair-head">
-                        <span>第 {{ forloop.counter }} 对</span>
-                        {% if pair %}
-                            {% if forloop.counter0 == viewer_pair_index %}
-                                <span class="pill">你在这对</span>
-                            {% else %}
-                                <span class="pill pill--muted">已到</span>
-                            {% endif %}
-                        {% else %}
-                            <span class="pill pill--muted">空位</span>
+        <div class="room-table">
+            <div class="room-table-felt">
+                <div class="room-table-hint">第 1 桌<small>北+南 对 东+西</small></div>
+            </div>
+            {% for row in seat_rows %}
+                <div class="room-table-seat room-table-seat--{{ row.seat }}{% if not row.player %} room-table-seat--empty{% endif %}{% if row.is_mine %} room-table-seat--mine{% endif %}">
+                    <div class="room-table-seat-label">{{ row.label }}</div>
+                    {% if row.player %}
+                        <div class="room-table-seat-name">{{ row.player.name }}{% if row.player.synthetic %}<em class="room-bot-tag">电脑</em>{% endif %}</div>
+                        {% if room_owner and row.player.pk == room_owner.pk %}<span class="pill pill--muted">房主</span>{% endif %}
+                        {% if row.is_mine %}<span class="pill">你</span>{% endif %}
+                        {% if is_owner and row.player.synthetic and not is_started %}
+                            <form method="post"
+                                  action="{% url 'app:room-bot' code=code seat=row.seat %}"
+                                  class="m-0">
+                                {% csrf_token %}
+                                <button class="btn btn-xs btn-outline-secondary" type="submit">移除电脑</button>
+                            </form>
                         {% endif %}
-                    </div>
-                    <div class="room-pair-names">
-                        {% if pair %}
-                            <span class="room-seat-name">{{ pair.player.name }}{% if pair.player.synthetic %}<em class="room-bot">电脑</em>{% endif %}</span>
-                            <span class="room-pair-amp" title="搭档">&amp;</span>
-                            <span class="room-seat-name">{{ pair.partner.name }}{% if pair.partner.synthetic %}<em class="room-bot">电脑</em>{% endif %}</span>
-                        {% else %}
-                            <span class="room-empty">等一对牌手加入</span>
+                    {% else %}
+                        <div class="room-table-seat-name room-table-seat-name--empty">空闲</div>
+                        {% if not is_started %}
+                            <div class="room-table-seat-actions">
+                                <form method="post"
+                                      action="{% url 'app:room-seat' code=code seat=row.seat %}"
+                                      class="m-0">
+                                    {% csrf_token %}
+                                    <button class="btn btn-xs btn-outline-secondary" type="submit">
+                                        {% if viewer_seat %}换到这里{% else %}坐这里{% endif %}
+                                    </button>
+                                </form>
+                                {% if is_owner %}
+                                    <form method="post"
+                                          action="{% url 'app:room-bot' code=code seat=row.seat %}"
+                                          class="m-0">
+                                        {% csrf_token %}
+                                        <button class="btn btn-xs btn-outline-secondary" type="submit">放电脑</button>
+                                    </form>
+                                {% endif %}
+                            </div>
                         {% endif %}
-                    </div>
+                    {% endif %}
                 </div>
             {% endfor %}
         </div>
+        <p class="page-sub mt-2 mb-0">北和南是搭档，东和西是搭档。开赛前谁都可以换到空着的座位。</p>
+
+        {% if not is_started %}
+            {% if is_owner %}
+                <div class="room-boards">
+                    <span class="room-boards-label">打几副</span>
+                    {% for choice in board_choices %}
+                        <form method="post"
+                              action="{% url 'app:room-boards' code=code %}"
+                              class="m-0">
+                            {% csrf_token %}
+                            <input type="hidden" name="boards" value="{{ choice }}" />
+                            <button class="btn btn-sm {% if choice == boards_per_round %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+                                    type="submit">{{ choice }} 副</button>
+                        </form>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="page-sub mt-2 mb-0">这桌打 {{ boards_per_round }} 副牌，副数由房主决定。</p>
+            {% endif %}
+        {% endif %}
     </section>
 
     <section class="panel">
@@ -138,7 +177,7 @@
                 <button class="btn btn-primary" type="submit">开赛</button>
             </form>
         {% else %}
-            <p class="page-sub mb-0">还差 {{ missing_pairs }} 对牌手。</p>
+            <p class="page-sub mb-0">还差 {{ missing_players }} 个人。</p>
         {% endif %}
     </section>
 {% endblock content %}
