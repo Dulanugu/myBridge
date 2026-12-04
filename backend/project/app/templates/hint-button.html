@@ -1,0 +1,19 @@
+{% if user.player and not user.player.synthetic and user.player.current_hand %}
+    <button type="button"
+            class="btn btn-sm btn-outline-primary d-none d-md-block"
+            id="hint-button"
+            style="visibility: {% if user.player.effective_allow_bot_to_play_for_me or not user.player.is_my_turn_to_interact %}hidden{% else %}visible{% endif %}"
+            title="给我一个建议"
+            hx-get="{% url 'app:hint' user.player.pk %}"
+            hx-target="#hint-modal-body"
+            hx-swap="innerHTML"
+            hx-indicator="#hint-spinner"
+            hx-disabled-elt="this"
+            hx-on::after-request="if(event.detail.successful) { bootstrap.Modal.getOrCreateInstance(document.getElementById('hint-modal')).show(); }">
+        <span id="hint-spinner"
+              class="spinner-border spinner-border-sm htmx-indicator"
+              role="status"
+              aria-hidden="true"></span>
+        给我提示
+    </button>
+{% endif %}

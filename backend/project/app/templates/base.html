@@ -32,7 +32,8 @@
     {# spend no connection at all: browsers allow only six per origin, so a tab open on #}
     {# a finished hand is a tab you can't open on a live one.  read-only_hand.html does #}
     {# this.  See docs/README.sse.md.                                                  #}
-    <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' {% block sse_connection %}{% if user.is_authenticated %}hx-ext="sse" sse-connect="/events/all/?{% block sse_channels_query %}{% endblock sse_channels_query %}"{% endif %}{% endblock sse_connection %}>
+    <body class="{% block body_class %}{% endblock body_class %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' {% block sse_connection %}{% if user.is_authenticated %}hx-ext="sse" sse-connect="/events/all/?{% block sse_channels_query %}{% endblock sse_channels_query %}"{% endif %}{% endblock sse_connection %}>
+        {% block topbar %}
         <header class="topbar">
             <div class="topbar-inner">
                 <a class="brand" href="{% url 'app:home' %}">
@@ -68,25 +69,7 @@
                             </form>
                         {% endif %}
 
-                        {% if user.player and not user.player.synthetic and user.player.current_hand %}
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-primary d-none d-md-block"
-                                    id="hint-button"
-                                    style="visibility: {% if user.player.effective_allow_bot_to_play_for_me or not user.player.is_my_turn_to_interact %}hidden{% else %}visible{% endif %}"
-                                    title="给我一个建议"
-                                    hx-get="{% url 'app:hint' user.player.pk %}"
-                                    hx-target="#hint-modal-body"
-                                    hx-swap="innerHTML"
-                                    hx-indicator="#hint-spinner"
-                                    hx-disabled-elt="this"
-                                    hx-on::after-request="if(event.detail.successful) { bootstrap.Modal.getOrCreateInstance(document.getElementById('hint-modal')).show(); }">
-                                <span id="hint-spinner"
-                                      class="spinner-border spinner-border-sm htmx-indicator"
-                                      role="status"
-                                      aria-hidden="true"></span>
-                                给我提示
-                            </button>
-                        {% endif %}
+                        {% include "hint-button.html" %}
                         <div class="user-chip">
                             <a href="{% if user.player %}{% url 'app:player' user.player.pk %}{% else %}{% url 'app:home' %}{% endif %}">
                                 {% if user.player %}
@@ -114,6 +97,7 @@
                 </div>
             </div>
         </header>
+        {% endblock topbar %}
         <div class="offcanvas offcanvas-end"
              tabindex="-1"
              id="offcanvasNavbar"

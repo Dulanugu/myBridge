@@ -3,6 +3,8 @@
 {% load static %}
 {% load base_extras %}
 {% load player_extras %}
+{% block topbar %}{% endblock topbar %}
+{% block body_class %}no-topbar{% endblock body_class %}
 {% block title %}
     {{ hand }}
 {% endblock title %}
@@ -26,6 +28,7 @@
                 </button>
             </form>
         {% endif %}
+        {% include "hint-button.html" %}
     </header>
     {% include "hand-status-banner.html" %}
     {% include "claim-panel.html" %}
