@@ -94,3 +94,23 @@ def test_bots_move_without_anybody_clicking() -> None:
 
     assert moved >= 1
     assert after > before
+
+@pytest.mark.django_db
+def test_every_table_is_visited_even_when_one_is_blocked(monkeypatch) -> None:
+    """Taking `.first()` used to let one table's human turn block every other table."""
+    tournament = create_a_tournament(stage="playing", num_pairs=4, boards_per_round_per_table=1)
+    hands = list(tournament.hands().order_by("pk"))
+    assert len(hands) == 2, "two tables"
+
+    blocked, wanted = hands[0].pk, hands[1].pk
+    visited: list[int] = []
+
+    def fake_advance(hand) -> int:
+        visited.append(hand.pk)
+        return 0 if hand.pk == blocked else 1
+
+    monkeypatch.setattr(app.practice, "advance_bots", fake_advance)
+    moved = app.practice.advance_bots_for_tournament(tournament)
+
+    assert set(visited) == {blocked, wanted}, "a table was skipped"
+    assert moved >= 1
