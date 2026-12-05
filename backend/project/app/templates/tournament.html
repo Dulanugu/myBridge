@@ -81,6 +81,21 @@
         </p>
     </section>
 
+    {% if live_hands %}
+        <section class="panel">
+            <div class="panel-title">观战（管理员）</div>
+            <p class="page-sub">点牌桌进入只读观战：四家手牌全部明牌，出牌/叫牌实时刷新。</p>
+            <div class="d-flex gap-2 flex-wrap">
+                {% for live_hand in live_hands %}
+                    <a class="btn btn-sm btn-outline-primary"
+                       href="{% url 'app:hand-dispatch' pk=live_hand.pk %}">
+                        牌桌 {{ live_hand.table_display_number }} · 第 {{ live_hand.board.display_number }} 副
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
     {% if movement_error %}
         <div class="alert alert-warning">
             {{ movement_error }}
