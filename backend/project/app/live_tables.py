@@ -16,7 +16,7 @@ def live_hand_rows(
 ) -> list[dict[str, object]]:
     hands = tournament.hands().filter(
         is_complete=False, abandoned_because__isnull=True
-    ).select_related("board")
+    ).select_related("board", *attribute_names)
     if not hands:
         return []
 

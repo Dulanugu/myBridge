@@ -80,6 +80,12 @@ def test_a_refusal_explains_itself(setup: Tournament) -> None:
     hand = Hand.objects.filter(board__display_number=2, is_complete=False).first()
     assert hand is not None
 
+    # With a kibitz delay a stranger may watch, only later; turn it off to reach the
+    # refusal.
+    setup.kibitz_delay_seconds = 0
+    setup.save(update_fields=["kibitz_delay_seconds"])
+    hand.refresh_from_db()
+
     stranger = Player.objects.create_synthetic()
 
     refused = app.visibility.hand_access(hand=hand, viewer=stranger)
@@ -89,6 +95,15 @@ def test_a_refusal_explains_itself(setup: Tournament) -> None:
     anonymous = app.visibility.hand_access(hand=hand, viewer=None)
     assert anonymous.mode is HandViewMode.forbidden
     assert "未登录的访客" in anonymous.explanation
+
+    # A kibitz delay of any length lets them watch after all -- the page shows the board
+    # as it was that long ago.
+    setup.kibitz_delay_seconds = 30
+    setup.save(update_fields=["kibitz_delay_seconds"])
+    hand.refresh_from_db()
+    watching = app.visibility.hand_access(hand=hand, viewer=stranger)
+    assert watching.mode is HandViewMode.read_only
+    assert watching.explanation == ""
 
     allowed = app.visibility.hand_access(hand=hand, viewer=hand.North)
     assert allowed.mode is not HandViewMode.forbidden

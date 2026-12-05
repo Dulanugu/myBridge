@@ -56,10 +56,26 @@ def test_a_single_table_can_be_watched_while_it_is_played() -> None:
     tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
     hand = tournament.hands().first()
     assert hand is not None
-    assert not hand.board.will_be_played_again()
+    assert hand.board.has_only_one_table()
+    # ... but it is still being played, so the movement still says "someone will play it".
+    assert hand.board.will_be_played_again()
 
+    tournament.kibitz_delay_seconds = 0
+    tournament.save(update_fields=["kibitz_delay_seconds"])
     access = hand_access(hand=hand, viewer=_spectator())
     assert access.mode is HandViewMode.read_only
+
+
+@pytest.mark.django_db
+def test_the_people_playing_still_get_the_interactive_page() -> None:
+    """A single-table board is watchable, but its four players must keep playing it."""
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    for name in ("North", "South", "East", "West"):
+        seat_player = getattr(hand, name)
+        assert hand_access(hand=hand, viewer=seat_player).mode is HandViewMode.interactive
 
 
 @pytest.mark.django_db
