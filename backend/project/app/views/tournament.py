@@ -465,6 +465,15 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
     )
     tournament.save(update_fields=["board_deals"])
 
+    creator = getattr(request.user, "player", None)
+    if creator is not None and creator.partner is None:
+        # 建了比赛却报不了名，是这里最容易踩的坑：报名要求有搭档。给一个电脑搭档，
+        # 让人建完就能直接点「报名参赛」；真找到人之后可以再拆伙换掉。
+        bot = creator.create_synthetic_partner()
+        django_web_messages.info(
+            request, f"你还没有搭档，先给你配了电脑搭档「{bot.name}」，你俩现在可以直接报名。"
+        )
+
     django_web_messages.success(
         request, f"比赛「{tournament.short_string()}」建好了，可以报名了。"
     )
