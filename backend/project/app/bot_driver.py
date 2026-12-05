@@ -15,26 +15,36 @@ from __future__ import annotations
 
 import logging
 
+from django.db.models import Exists, OuterRef
+
 import app.models
 import app.practice
 
 logger = logging.getLogger(__name__)
 
 
+def _tournaments_with_unsettled_hands() -> "app.models.Tournament.QuerySet":
+    """Incomplete, unpaused tournaments that still have a hand being played."""
+    unsettled = app.models.Hand.objects.filter(
+        board__tournament=OuterRef("pk"),
+        is_complete=False,
+        abandoned_because__isnull=True,
+    )
+    return (
+        app.models.Tournament.objects.incompletes()
+        .filter(paused_at__isnull=True)
+        .filter(Exists(unsettled))
+    )
+
+
 def advance_due_bots(*, limit: int = 20) -> int:
     """Advance every tournament that is waiting on a computer. Returns moves made."""
     moved = 0
 
-    for tournament in (
-        app.models.Tournament.objects.incompletes()
-        .filter(paused_at__isnull=True)
-        .order_by("pk")[:limit]
-    ):
-        if not tournament.hands().filter(
-            is_complete=False, abandoned_because__isnull=True
-        ).exists():
-            continue
-
+    # Deliberately no `.order_by("pk")[:limit]` on all tournaments: the limit used to
+    # be applied before the "has anything to do" test, so on a database with more than
+    # `limit` unfinished tournaments the busy ones were simply never reached.
+    for tournament in _tournaments_with_unsettled_hands().order_by("pk")[:limit]:
         try:
             moved += app.practice.advance_bots_for_tournament(tournament)
         except Exception:  # a bot that cannot decide must not stop the clock
