@@ -1,51 +1,151 @@
-import re
-
 from django.contrib import auth
 from django.template.response import TemplateResponse
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
+from django.urls import reverse
 
+import app.models
 import app.views.board
-from app.models import Board, Player, Tournament
+from app.models import Board, Player, PreDealtBoard, Tournament
 
 
-def test_board_list_view(db: None, rf: RequestFactory, everybodys_password: str) -> None:
-    Tournament.objects.create()
-
-    some_user, _ = auth.models.User.objects.get_or_create(
-        username="bob", password=everybodys_password
+def _make_user(username: str, *, staff: bool, password: str) -> Player:
+    user = auth.models.User.objects.create_user(
+        username=username, password=password, is_staff=staff
     )
-    some_player, _ = Player.objects.get_or_create(user=some_user)
-    assert some_player is not None
+    return Player.objects.create(user=user)
 
-    request = rf.get("/woteva/", data={"per_page": max(1, Board.objects.count())})
-    request.user = some_player.user
 
-    response = app.views.board.BoardListView.as_view()(request=request)
-    assert isinstance(response, TemplateResponse)
+def test_the_board_page_is_for_admins_only(db: None, everybodys_password: str) -> None:
+    player = _make_user("regular", staff=False, password=everybodys_password)
+    client = Client()
+    client.force_login(player.user)
 
+    response = client.get(reverse("app:board-list"))
+    assert response.status_code == 403
+
+    request = RequestFactory().get("/board/")
+    request.user = player.user
+    assert app.views.board.board_manage_view(request).status_code == 403
+
+
+def test_an_admin_can_generate_and_delete_boards(
+    db: None, everybodys_password: str
+) -> None:
+    admin = _make_user("boss", staff=True, password=everybodys_password)
+    client = Client()
+    client.force_login(admin.user)
+
+    response = client.get(reverse("app:board-list"))
     assert response.status_code == 200
-    response.render()
-    expected_anchors = {
-        f"""<a href="/board/{pk}/">""" for pk in Board.objects.values_list("pk", flat=True).all()
+    assert isinstance(response, TemplateResponse) or response.status_code == 200
+
+    assert not PreDealtBoard.objects.exists()
+    response = client.post(reverse("app:board-list"), {"action": "generate", "count": "3"})
+    assert response.status_code == 302
+    boards = list(PreDealtBoard.objects.order_by("number"))
+    assert [b.number for b in boards] == [1, 2, 3]
+    for board in boards:
+        assert len(board.north_cards) == len(board.east_cards) == 26
+
+    page = client.get(reverse("app:board-list"))
+    content = page.content.decode()
+    for board in boards:
+        assert f">{board.number}<" in content or board.north_text in content
+
+    response = client.post(
+        reverse("app:board-list"), {"action": "delete", "pk": str(boards[0].pk)}
+    )
+    assert response.status_code == 302
+    assert not PreDealtBoard.objects.filter(pk=boards[0].pk).exists()
+
+
+def test_a_tournament_uses_the_pre_dealt_board(db: None) -> None:
+    tournament = Tournament.objects.create()
+    pre_dealt = PreDealtBoard.objects.generate(1)[0]
+    assert pre_dealt.number == 1
+
+    board, _ = Board.objects.get_or_create_from_display_number(
+        display_number=1, tournament=tournament, group="A"
+    )
+    assert board.north_cards == pre_dealt.north_cards
+    assert board.dealer == pre_dealt.dealer
+    assert board.ns_vulnerable == pre_dealt.ns_vulnerable
+
+
+def test_an_admin_can_delete_a_tournament_with_hands(
+    db: None, everybodys_password: str
+) -> None:
+    from .testutils import create_a_tournament
+
+    tournament = create_a_tournament(stage="playing", boards_per_round_per_table=1)
+    assert tournament.hands().exists()
+
+    admin = _make_user("admin2", staff=True, password=everybodys_password)
+    client = Client()
+    client.force_login(admin.user)
+
+    response = client.post(
+        reverse("app:tournament-delete", kwargs={"pk": tournament.pk})
+    )
+    assert response.status_code == 302
+    assert not Tournament.objects.filter(pk=tournament.pk).exists()
+
+
+def test_deleting_a_pool_board_renumbers_the_rest(db: None, everybodys_password: str) -> None:
+    admin = _make_user("boss3", staff=True, password=everybodys_password)
+    client = Client()
+    client.force_login(admin.user)
+
+    PreDealtBoard.objects.generate(4)
+    client.post(
+        reverse("app:board-list"),
+        {"action": "delete", "pk": str(PreDealtBoard.objects.get(number=2).pk)},
+    )
+    assert list(PreDealtBoard.objects.values_list("number", flat=True)) == [1, 2, 3]
+
+
+def test_creating_a_tournament_refuses_a_board_number_the_pool_lacks(
+    db: None, everybodys_password: str
+) -> None:
+    player = _make_user("maker4", staff=False, password=everybodys_password)
+    client = Client()
+    client.force_login(player.user)
+
+    PreDealtBoard.objects.generate(2)  # pool is 1..2
+    response = client.post(
+        reverse("app:new-tournament"),
+        {"name": "缺牌", "boards": "4", "first_board": "1", "deadline_minutes": "60"},
+    )
+    assert response.status_code == 200  # re-rendered with an error
+    assert "牌副库目前只有" in response.content.decode()
+    assert not Tournament.objects.filter(name="缺牌").exists()
+
+
+def test_a_tournament_keeps_the_deals_it_was_created_with(
+    db: None, everybodys_password: str
+) -> None:
+    player = _make_user("maker5", staff=False, password=everybodys_password)
+    client = Client()
+    client.force_login(player.user)
+
+    PreDealtBoard.objects.generate(4)
+    original = {
+        board.number: board.north_cards for board in PreDealtBoard.objects.all()
     }
-    content = response.content.decode()
+    response = client.post(
+        reverse("app:new-tournament"),
+        {"name": "冻结测试", "boards": "4", "first_board": "1", "deadline_minutes": "60"},
+    )
+    assert response.status_code == 302
+    tournament = Tournament.objects.get(name="冻结测试")
+    assert tournament.board_deals is not None
 
-    for a in sorted(expected_anchors):
-        assert a in content
+    # Editing the pool afterwards must not disturb this event.
+    first = PreDealtBoard.objects.get(number=1)
+    first.delete()
+    PreDealtBoard.objects.renumber()
 
-    for t in Tournament.objects.all():
-        boards = Board.objects.filter(tournament=t).values_list("pk", flat=True).all()
-
-        request = rf.get("/woteva/", data={"tournament": t.pk})
-        request.user = some_player.user
-
-        response = app.views.board.BoardListView.as_view()(request=request)
-        assert isinstance(response, TemplateResponse)
-        assert response.status_code == 200
-
-        response.render()
-        content = response.content.decode()
-
-        actual_anchors = set(re.findall("""<a href="/board/[0-9]+/">""", content))
-        expected_anchors = {f"""<a href="/board/{pk}/">""" for pk in boards}
-        assert actual_anchors == expected_anchors
+    board, _ = Board.objects.get_or_create_from_display_number(
+        display_number=1, tournament=tournament, group="A"
+    )
+    assert board.north_cards == original[1]

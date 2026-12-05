@@ -55,8 +55,10 @@
                        class="{% if '/tournament/' in request.path %}is-active{% endif %}">比赛</a>
                     <a href="{% url 'app:hand-list' %}"
                        class="{% if '/hand/' in request.path and request.path != '/hand/' %}is-active{% endif %}">牌局查看</a>
-                    <a href="{% url 'app:board-list' %}"
-                       class="{% if '/board/' in request.path %}is-active{% endif %}">牌副</a>
+                    {% if user.is_staff %}
+                        <a href="{% url 'app:board-list' %}"
+                           class="{% if '/board/' in request.path %}is-active{% endif %}">牌副</a>
+                    {% endif %}
                     <a href="{% url 'app:players' %}"
                        class="{% if request.path == '/players/' %}is-active{% endif %}">牌手</a>
                     <a href="{% url 'app:learn' %}"
@@ -127,7 +129,9 @@
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:lobby' %}">大厅</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:tournament-list' %}">比赛</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:hand-list' %}">牌局查看</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'app:board-list' %}">牌副</a></li>
+                    {% if user.is_staff %}
+                        <li class="nav-item"><a class="nav-link" href="{% url 'app:board-list' %}">牌副</a></li>
+                    {% endif %}
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:players' %}">牌手</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:learn' %}">教学</a></li>
                     <li class="nav-item">

@@ -311,6 +311,12 @@ class Tournament(models.Model):
         db_comment="The number of the first board dealt in this event; boards run first..first+N-1",
     )
 
+    board_deals = models.JSONField(
+        null=True,
+        blank=True,
+        db_comment="The pre-dealt boards this event was created with, frozen so later pool edits cannot change it",
+    )
+
     total_boards_per_pair = models.PositiveSmallIntegerField(
         null=True,
         blank=True,
@@ -782,6 +788,25 @@ class Tournament(models.Model):
             self._cache_set(_movement)
 
         return _movement
+
+    @property
+    def play_completion_deadline_display(self):
+        """The deadline, unless it is the far-future sentinel (year 9999).
+
+        Rendering that sentinel through a timezone conversion overflows, and a
+        deadline in the year 9999 is not information anyway.
+        """
+        deadline = self.play_completion_deadline
+        if deadline is None or deadline.year > 2100:
+            return None
+        return deadline
+
+    @property
+    def completed_at_display(self):
+        completed = self.completed_at
+        if completed is None or completed.year > 2100:
+            return None
+        return completed
 
     def signup_deadline_has_passed(self) -> bool:
         if self.signup_deadline is None:

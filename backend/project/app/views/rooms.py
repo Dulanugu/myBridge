@@ -26,6 +26,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 import app.models
+import app.models.board
 import app.models.tournament
 import app.practice
 from app.views import Forbid
@@ -327,6 +328,7 @@ def room_view(request, code: str) -> HttpResponse:
         "missing_players": max(0, ROOM_CAPACITY_PLAYERS - occupied),
         "boards_per_round": tournament.boards_per_round_per_table,
         "first_board_number": tournament.first_board_number,
+        "pool_numbers": app.models.board.pool_numbers(),
         "last_board_number": tournament.first_board_number
         + tournament.boards_per_round_per_table
         - 1,
@@ -487,6 +489,22 @@ def room_boards_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
             django_web_messages.warning(request, "起始牌副要在 1 到 100 之间。")
             return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
+    available = app.models.board.pool_numbers()
+    if available:
+        wanted = range(first_board, first_board + boards)
+        missing = [n for n in wanted if n not in set(available)]
+        if missing:
+            django_web_messages.warning(
+                request,
+                "牌副库目前只有第 {lo}–{hi} 副，第 {missing} 副不存在；"
+                "请先在「牌副管理」生成，或改用库里有的编号。".format(
+                    lo=available[0],
+                    hi=available[-1],
+                    missing="、".join(str(n) for n in missing),
+                ),
+            )
+            return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
+
     tournament.boards_per_round_per_table = boards
     tournament.first_board_number = first_board
     tournament.total_boards_per_pair = boards
@@ -531,7 +549,12 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
     assert north is not None and east is not None and south is not None and west is not None
 
     tournament.total_boards_per_pair = tournament.boards_per_round_per_table
-    tournament.save(update_fields=["total_boards_per_pair"])
+    tournament.board_deals = app.models.board.freeze_deals(
+        tournament=tournament,
+        first_board_number=tournament.first_board_number,
+        count=tournament.boards_per_round_per_table,
+    )
+    tournament.save(update_fields=["total_boards_per_pair", "board_deals"])
 
     try:
         with transaction.atomic():

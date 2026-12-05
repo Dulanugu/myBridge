@@ -9,7 +9,7 @@ from typing import Any
 
 from django.db import connection
 
-from .board import Board
+from .board import Board, PreDealtBoard
 from .common import SEAT_CHOICES
 from .hand import AuctionError, Call, Hand, HandError, Play
 from .message import Message
@@ -25,6 +25,7 @@ from .tournament import RoomSeat, Tournament
 
 __all__ = [
     "Board",
+    "PreDealtBoard",
     "AuctionError",
     "Call",
     "DirectorAction",

@@ -47,7 +47,14 @@
                            min="1"
                            max="100"
                            value="{{ first_board }}" />
-                    <div class="form-text">从第几副牌开始发，牌号决定庄家和局况。</div>
+                    <div class="form-text">
+                        从第几副牌开始发，牌号决定庄家和局况。
+                        {% if pool_numbers %}
+                            牌副库现用第 {{ pool_numbers.0 }}–{{ pool_numbers|last }} 副（删牌后会自动重新编号）。
+                        {% else %}
+                            牌副库为空，将按种子随机发牌；管理员可以先去「牌副管理」生成。
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 
