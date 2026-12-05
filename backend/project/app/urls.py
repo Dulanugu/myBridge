@@ -12,8 +12,8 @@ from .views import (
     table,
 )
 from .views.board import (
-    board_manage_view,
     board_archive_view,
+    board_manage_view,
 )
 from .views.feeds import CompletedTournamentsFeed
 from .views.hand import (

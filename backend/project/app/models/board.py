@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import random
 from typing import TYPE_CHECKING, Any
 
 import more_itertools
-import os
 
 # A "board" is a little tray with four slots, labeled "North", "East", "West", and "South".  The labels might be red,
 # indicating that that pair is vulnerable; or not.  https://en.wikipedia.org/wiki/Board_(bridge) One of the four slots

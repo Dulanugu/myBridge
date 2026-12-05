@@ -2,7 +2,6 @@ from django.contrib import auth
 from django.test import Client
 from django.urls import reverse
 
-import app.models
 from app.models import Player, Tournament
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from django.conf import settings
 import django.contrib.messages as django_web_messages
+from django.conf import settings
 from django.http import (
     HttpRequest,
     HttpResponse,
