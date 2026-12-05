@@ -203,26 +203,33 @@ def create_practice_hand(
 
 
 def advance_bots_for_tournament(tournament: app.models.Tournament) -> int:
-    """Advance whichever hand this tournament is waiting on a bot for.
+    """Let the computers move in every unfinished hand of this tournament.
 
-    Finishing a board deals the next one at the table, so one call to advance_bots()
-    can end a hand and silently leave the new one waiting.  Keep going until nobody
-    moves any more (a human is on turn, or the tournament is out of boards).
+    A tournament has a hand at each table, and the human is only at one of them: the
+    other tables are all computers, and they need to play for the board to have a
+    result.  Finishing a board also deals the next one, so repeat until nobody moves.
     """
+    if tournament.play_completion_deadline_has_passed():
+        # The clock is about to abandon these hands; playing them would raise.
+        return 0
+
     moved_total = 0
-    for _ in range(16):
-        hand = (
+    for _ in range(8):
+        hands = list(
             app.models.Hand.objects.filter(
                 board__tournament=tournament,
                 is_complete=False,
                 abandoned_because__isnull=True,
-            )
-            .order_by("pk")
-            .first()
+            ).order_by("pk")
         )
-        if hand is None:
+        if not hands:
             break
-        moved = advance_bots(hand)
+        moved = 0
+        for hand in hands:
+            hand.refresh_from_db()
+            if hand.is_complete or hand.is_abandoned:
+                continue
+            moved += advance_bots(hand)
         moved_total += moved
         if moved == 0:
             break

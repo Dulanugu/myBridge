@@ -120,6 +120,7 @@ class MatchpointScoreTable(tables.Table):
     rank = tables.Column(verbose_name="名次", orderable=False, empty_values=())
     pair1 = tables.Column(verbose_name="牌手 1", order_by=("pair1_name", "pair2_name"))
     pair2 = tables.Column(verbose_name="牌手 2", order_by=("pair2_name", "pair1_name"))
+    boards_played = tables.Column(verbose_name="已打", orderable=False)
     matchpoints = tables.Column(verbose_name="比赛分")
     percentage = tables.Column(order_by="percentage_value", verbose_name="百分比")
 
@@ -220,6 +221,16 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "speed_things_up_button": "",
         "can_direct": viewer is not None and viewer.is_director,
         "scoreboard": t.final_scoreboard() if t.is_complete else None,
+        "live_hands": (
+            list(
+                t.hands()
+                .filter(is_complete=False, abandoned_because__isnull=True)
+                .select_related("board")
+                .order_by("table_display_number")
+            )
+            if getattr(request.user, "is_staff", False)
+            else []
+        ),
         "can_delete": not t.is_private
         and (
             bool(getattr(request.user, "is_staff", False))
@@ -255,15 +266,51 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                 context["movement_rows"] = tab_dict["rows"]
 
                 if t.hands().exists():
-                    items = t.matchpoints_by_pair().items()
+                    scores = t.matchpoints_by_pair()
+
+                    # Every pair that is seated in the event, not only the ones who
+                    # already have a result: during play the others must still show up
+                    # in the table (with no boards counted yet).
+                    hands = list(
+                        t.hands().select_related(
+                            "board",
+                            "North__user",
+                            "East__user",
+                            "South__user",
+                            "West__user",
+                        )
+                    )
+
+                    all_pairs = list(scores)
+                    seen_pairs = set(scores)
+                    for hand in hands:
+                        for pair in (
+                            (hand.North, hand.South),
+                            (hand.East, hand.West),
+                        ):
+                            if pair not in seen_pairs:
+                                seen_pairs.add(pair)
+                                all_pairs.append(pair)
+
+                    boards_by_pair: dict[tuple[Any, Any], int] = {}
+                    for hand in hands:
+                        if not hand.is_complete:
+                            continue
+                        for pair in (
+                            (hand.North, hand.South),
+                            (hand.East, hand.West),
+                        ):
+                            boards_by_pair[pair] = boards_by_pair.get(pair, 0) + 1
+
                     l_o_d = []
-                    for pair, score in items:
+                    for pair in all_pairs:
                         player1 = pair[0]  # Player object
                         player2 = pair[1]  # Player object
+                        score = scores.get(pair, (0.0, float("nan")))
                         numeric_score = score[1]
 
                         if math.isnan(numeric_score):
-                            string_score = "?"
+                            string_score = "—"
                         else:
                             string_score = f"{int(round(numeric_score))}%"
 
@@ -274,6 +321,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                                 "pair1_name": player1.name,  # Plain name for comparison
                                 "pair2_name": player2.name,  # Plain name for comparison
                                 "matchpoints": round(score[0], 1),
+                                "boards_played": boards_by_pair.get(pair, 0),
                                 "percentage": string_score,
                                 "percentage_value": -1.0
                                 if math.isnan(numeric_score)
