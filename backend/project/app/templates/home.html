@@ -1,51 +1,46 @@
 {% extends "base.html" %}
 {# Nothing on this page changes by itself, so it spends no SSE connection; the #}
-{# browser only gets six.  This page is for reading, not for playing at.       #}
-{# See docs/README.sse.md.                                                     #}
+{# browser only gets six.  See docs/README.sse.md.                            #}
 {% block sse_connection %}
 {% endblock sse_connection %}
-{% load static %}
+{% block title %}
+    桥牌俱乐部
+{% endblock title %}
 {% block content %}
-    <section class="hero">
-        <div>
-            <span class="pill">内部桥牌平台</span>
-            <h1 class="mt-2">四个人，一副牌，<br>安安静静打一局。</h1>
-            <p>
-                复式比赛、练习桌、中文界面。没有广告，没有花哨动画——
-                叫牌、出牌、算分，一屏看完。
-            </p>
-            <div class="hero-actions">
-                {% if user.is_authenticated and user.player %}
-                    {% if user.player.current_hand %}
-                        <a class="btn btn-primary"
-                           href="{% url 'app:hand-dispatch' user.player.current_hand.pk %}">回到牌桌</a>
-                    {% endif %}
-                    <form method="post" action="{% url 'app:practice' %}" class="m-0">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-success">开一桌练习</button>
-                    </form>
-                {% else %}
-                    <a class="btn btn-primary" href="{% url 'login' %}">登录</a>
-                    <a class="btn btn-outline-primary" href="{% url 'app:signup' %}">注册</a>
-                {% endif %}
-                <a class="btn btn-outline-secondary" href="{% url 'app:guide' %}">怎么玩</a>
-            </div>
+    <section class="landing">
+        <div class="landing-spade-wrap" aria-hidden="true">
+            <div class="landing-spade"></div>
         </div>
-        <img class="hero-art"
-             src="{% static 'app/A_Friend_in_Need_1903_C.M.Coolidge-875w.jpg' %}"
-             alt="A Friend In Need by C.M. Coolidge" />
+        <p class="pill">桥牌俱乐部 · 复式桥牌</p>
+        <h1 class="landing-title">纯粹复式，<br />为竞技而生。</h1>
+        <p class="landing-sub">专为比赛选手打造。叫牌、出牌、算分一屏尽览；无广告弹窗，无冗余动效，专注每一次做庄与防守。</p>
+
+        <div class="landing-actions">
+            <a class="btn btn-primary btn-lg" href="{% url 'app:lobby' %}">去大厅开房间</a>
+            <a class="btn btn-outline-primary btn-lg" href="{% url 'app:tournament-list' %}">去比赛参加比赛</a>
+        </div>
+
+        <div class="landing-links">
+            <a href="{% url 'app:guide' %}">怎么玩</a>
+            <span aria-hidden="true">·</span>
+            <a href="{% url 'app:learn' %}">教学</a>
+            {% if not user.is_authenticated %}
+                <span aria-hidden="true">·</span>
+                <a href="{% url 'app:signup' %}">注册</a>
+            {% endif %}
+        </div>
     </section>
 
-    <section class="feature-grid">
-        <div class="feature">
+    <section class="landing-features">
+        <div>
             <h3>练习桌</h3>
-            <p>你 + 三个电脑，打一副不计成绩的牌。电脑不叫牌，定约由你定，明手也由你打——从叫牌到算分完整走一遍。</p>
+            <p>你 + 三个电脑，打一副不计成绩的牌，从叫牌到算分完整走一遍。</p>
         </div>
-        <div class="feature">
+        <div>
             <h3>复式比赛</h3>
-            <p>同一副牌多桌重复打，按比赛分排名。报名、轮转、计分都由服务器推进，截止时间到了自动继续。</p>
+            <p>同一副牌多桌重复打，按比赛分排名；报名、轮转、计分都由服务器推进。</p>
         </div>
-        <div class="feature">
+        <div>
             <h3>实时更新</h3>
             <p>轮到你时叫牌盘和手牌自动出现，别人出牌即时可见，不用手动刷新。</p>
         </div>

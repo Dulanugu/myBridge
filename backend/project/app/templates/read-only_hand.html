@@ -58,6 +58,14 @@
                     这副牌共有 {{ board_ranked_hands }} 桌打出结果，南北方向排第 {{ board_rank }}。
                 </p>
             {% endif %}
+            {% if scoreboard %}
+                <div class="mt-4">
+                    <h2 class="h5">本场最终成绩</h2>
+                    <p class="page-sub">所有单副的原始分相加。</p>
+                    {% include "final-standings-partial.html" %}
+                </div>
+            {% endif %}
+
             <div class="d-flex gap-2 flex-wrap mt-3">
                 {% if is_practice %}
                     <form method="post" action="{% url 'app:practice' %}" class="m-0">

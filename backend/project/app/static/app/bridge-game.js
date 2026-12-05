@@ -27,12 +27,6 @@ export function initPlayerEventStream(playerEventSource, playerId) {
             updateCurrentHand(data);
         }
 
-        if ("show_hint_button" in data) {
-            const btn = document.getElementById("hint-button");
-            if (btn) {
-                btn.style.visibility = data.show_hint_button ? "visible" : "hidden";
-            }
-        }
     });
 
     // stream-reset means "you missed events and I can't tell you which".  It cannot

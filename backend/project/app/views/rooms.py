@@ -343,6 +343,9 @@ def room_view(request, code: str) -> HttpResponse:
         "is_complete": tournament.is_complete,
         "members": members,
         "can_play_again": can_play_again,
+        "scoreboard": (
+            tournament.final_scoreboard() if tournament.is_complete else None
+        ),
         "tournament_url": reverse("app:tournament", kwargs={"pk": tournament.pk}),
     }
     return TemplateResponse(request, "room.html", context=context)
@@ -486,8 +489,13 @@ def room_boards_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
 
     tournament.boards_per_round_per_table = boards
     tournament.first_board_number = first_board
+    tournament.total_boards_per_pair = boards
     tournament.save(
-        update_fields=["boards_per_round_per_table", "first_board_number"]
+        update_fields=[
+            "boards_per_round_per_table",
+            "first_board_number",
+            "total_boards_per_pair",
+        ]
     )
     # The movement caches the board layout; it has to be rebuilt with the new count.
     from django.core.cache import cache
@@ -521,6 +529,9 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
 
     north, east, south, west = seats["N"], seats["E"], seats["S"], seats["W"]
     assert north is not None and east is not None and south is not None and west is not None
+
+    tournament.total_boards_per_pair = tournament.boards_per_round_per_table
+    tournament.save(update_fields=["total_boards_per_pair"])
 
     try:
         with transaction.atomic():
@@ -597,6 +608,7 @@ def room_again_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
                 join_code=code,
                 boards_per_round_per_table=tournament.boards_per_round_per_table,
                 first_board_number=tournament.first_board_number,
+                total_boards_per_pair=tournament.boards_per_round_per_table,
             )
             _ensure_seat_rows(new_room)
             for seat, occupant in seats.items():

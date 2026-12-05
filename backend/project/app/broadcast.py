@@ -64,8 +64,7 @@ def broadcast_after_call(*, hand: app.models.hand.Hand, changed: list[str] | Non
             data=create_player_hand_event(
                 bidding_box_html=hand._get_current_bidding_box_html_for_player(p),
                 hand_pk=hand.pk,
-                show_hint_button=p.is_my_turn_to_interact(),
-            ),
+                    ),
             when=now,
         )
 

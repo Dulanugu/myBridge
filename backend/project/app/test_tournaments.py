@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils.timezone import now
 
 import app.models.board
+import app.testutils
 import app.views.hand
 import app.views.misc
 import app.views.table.details
@@ -751,3 +752,25 @@ def test_a_stranger_may_not_delete_someone_elses_tournament(fresh_tournament: To
     response = client.post(reverse("app:tournament-delete", kwargs={"pk": tournament.pk}))
     assert response.status_code == 403
     assert Tournament.objects.filter(pk=tournament.pk).exists()
+
+
+@pytest.mark.django_db
+def test_a_tournament_stops_at_the_configured_boards(everybodys_password: str) -> None:
+    """Set "play N boards" and the event ends after N, not after N per round.
+
+    Without the cap the movement plays one round per table, so an eight-pair event
+    that asked for two boards dealt four tables x two rounds x two boards.
+    """
+    tournament = app.testutils.create_a_tournament(
+        stage="playing", num_pairs=8, boards_per_round_per_table=2
+    )
+    tournament.total_boards_per_pair = 2
+    tournament.save(update_fields=["total_boards_per_pair"])
+    num_tables = len(tournament.get_movement().table_settings_by_zb_table_number)
+    assert num_tables == 4
+
+    app.testutils.play_out_round(tournament)
+
+    tournament.refresh_from_db()
+    assert tournament.is_complete
+    assert tournament.hands().count() == num_tables * 2

@@ -33,7 +33,9 @@ logger = logging.getLogger(__name__)
 def test_we_gots_a_home_page(db: None):
     c = Client()
     response = c.get("/", follow=True)
-    assert "内部桥牌平台" in response.content.decode()
+    body = response.content.decode()
+    assert "去大厅开房间" in body
+    assert "去比赛参加比赛" in body
 
 
 @pytest.fixture

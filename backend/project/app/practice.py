@@ -237,6 +237,21 @@ def advance_bots(hand: app.models.Hand) -> int:
     moved = 0
     client = app.ai_bot.client_if_enabled()
     is_practice = _is_practice_hand(hand)
+
+    # A claim waits on the defenders.  When both defenders are computers there is
+    # nobody to answer it, so they agree, and the hand settles.
+    if hand.has_pending_claim:
+        declarer, dummy = hand.model_declarer, hand.model_dummy
+        excluded = {p.pk for p in (declarer, dummy) if p is not None}
+        defenders = [
+            p
+            for p in (hand.North, hand.East, hand.South, hand.West)
+            if p is not None and p.pk not in excluded
+        ]
+        if defenders and all(p.effective_allow_bot_to_play_for_me for p in defenders):
+            hand.accept_claim(player=defenders[0])
+            logger.debug("bot defenders accepted the claim on %s", hand)
+            return moved + 1
     difficulty = hand.board.tournament.practice_difficulty if is_practice else "easy"
 
     for _ in range(_MAX_BOT_STEPS):

@@ -118,7 +118,6 @@ urlpatterns = [
     path(
         "player/<int:pk>/bot-checkbox-toggle/", player.bot_checkbox_view, name="bot-checkbox-toggle"
     ),
-    path("hint/<int:player_pk>/", player.hint_view, name="hint"),
     path(
         "player-by-name-or-pk/<str:name_or_pk>/",
         player.by_name_or_pk_view,

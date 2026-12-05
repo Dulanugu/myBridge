@@ -15,8 +15,7 @@
                hx-target="#bot-plays-for-me-div"
                {% if user.player.effective_allow_bot_to_play_for_me %}checked{% endif %}
                {% if user.player.is_dummy %}disabled{% endif %}
-               {% if user.player.is_dummy %}title="庄家控制明手的手牌"{% endif %}
-               onchange="var btn = document.getElementById('hint-button'); if(btn && this.checked) btn.style.visibility = 'hidden';" />
+               {% if user.player.is_dummy %}title="庄家控制明手的手牌"{% endif %} />
         <label class="form-check-label"
                for="bot-plays-for-me-switch"
                {% if user.player.is_dummy %}title="庄家控制明手的手牌"{% endif %}>

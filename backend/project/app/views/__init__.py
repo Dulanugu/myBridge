@@ -20,8 +20,8 @@ logger = logging.getLogger(__name__)
 
 
 def home_view(request):
-    if hasattr(request.user, "player"):
-        return HttpResponseRedirect(reverse("app:player", kwargs={"pk": request.user.player.pk}))
+    # The front page is the front page for everybody.  A player who wants their own
+    # page clicks their name in the nav, which goes to `app:player`.
     return render(request, "home.html")
 
 

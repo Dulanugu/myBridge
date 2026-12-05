@@ -299,13 +299,6 @@ def bot_checkbox_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     return TemplateResponse(request, "bot-checkbox.html", context=context)
 
 
-@require_http_methods(["GET"])
-@logged_in_as_player_required(redirect=False)
-def hint_view(request: AuthedHttpRequest, player_pk: PK) -> HttpResponse:
-    p: Player = get_object_or_404(Player, pk=player_pk)
-    return HttpResponse(status=200, content=escape(app.readers.get_hint_for_player(p)))
-
-
 def by_name_or_pk_view(_request: HttpRequest, name_or_pk: str) -> HttpResponse:
     payload = app.readers.get_player_summary_by_name_or_pk(name_or_pk)
 
