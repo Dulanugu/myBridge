@@ -1,34 +1,83 @@
 {% extends "base.html" %}
-{# Nothing on this page changes by itself, so it spends no SSE connection; the #}
-{# browser only gets six.  See docs/README.sse.md.                            #}
+{# Nothing on this page changes by itself, so it spends no SSE connection. #}
 {% block sse_connection %}
 {% endblock sse_connection %}
-{% load render_table from django_tables2 %}
 {% block title %}
-    牌副 {{ table.page.start_index }}–{{ table.page.end_index }}，共 {{ object_list | length }} 副
+    牌副管理
 {% endblock title %}
 {% block content %}
     <header class="page-head">
         <div>
-            <h1 class="page-title">牌副</h1>
-            <p class="page-sub">第 {{ table.page.start_index }}–{{ table.page.end_index }} 副，共 {{ object_list|length }} 副</p>
+            <h1 class="page-title">牌副管理</h1>
+            <p class="page-sub">
+                这里生成和保存比赛用的预发牌。比赛按牌号取用：第 1 副比赛用第 1 副牌，
+                第 2 副用第 2 副，依此类推。删除不会影响已经开赛的比赛。
+            </p>
         </div>
-        {% if filter %}
-            <div class="dropdown">
-                <button class="btn btn-sm btn-outline-secondary dropdown-toggle"
-                        type="button"
-                        id="dropdownMenuButton1"
-                        data-bs-toggle="dropdown"
-                        aria-expanded="false">按比赛筛选</button>
-                <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton1">
-                    {% for li in dropdown_list_items %}{{ li }}{% endfor %}
-                </ul>
-            </div>
-        {% endif %}
+        <form method="post"
+              action="{% url 'app:board-list' %}"
+              class="d-flex gap-2 align-items-center m-0">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="generate" />
+            <label class="form-label mb-0 text-nowrap" for="board-count">生成</label>
+            <input class="form-control form-control-sm"
+                   id="board-count"
+                   name="count"
+                   type="number"
+                   min="1"
+                   max="100"
+                   value="4"
+                   style="width: 5.5rem" />
+            <span class="text-nowrap">副随机牌</span>
+            <button class="btn btn-sm btn-primary text-nowrap" type="submit">生成</button>
+        </form>
     </header>
-    <div class="panel">
-        {% block board_list %}
-            <div class="table-responsive">{% render_table table %}</div>
-        {% endblock board_list %}
-    </div>
+
+    <section class="panel">
+        {% if boards %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col">牌号</th>
+                            <th scope="col">发牌</th>
+                            <th scope="col">局况</th>
+                            <th scope="col">北</th>
+                            <th scope="col">东</th>
+                            <th scope="col">南</th>
+                            <th scope="col">西</th>
+                            <th scope="col"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for board in boards %}
+                            <tr>
+                                <th scope="row">{{ board.number }}</th>
+                                <td>{{ board.fancy_dealer }}</td>
+                                <td>{{ board.vulnerability_string }}</td>
+                                <td class="board-hand">{{ board.north_text }}</td>
+                                <td class="board-hand">{{ board.east_text }}</td>
+                                <td class="board-hand">{{ board.south_text }}</td>
+                                <td class="board-hand">{{ board.west_text }}</td>
+                                <td>
+                                    <form method="post"
+                                          action="{% url 'app:board-list' %}"
+                                          class="m-0"
+                                          onsubmit="return confirm('删除第 {{ board.number }} 副？已经开赛的比赛不受影响。')">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete" />
+                                        <input type="hidden" name="pk" value="{{ board.pk }}" />
+                                        <button class="btn btn-sm btn-outline-danger text-nowrap"
+                                                type="submit">删除</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="page-sub mb-0">还没有预发牌。输入副数，点「生成」。</p>
+        {% endif %}
+    </section>
 {% endblock content %}

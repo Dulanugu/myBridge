@@ -634,6 +634,11 @@ def hand_dispatch_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
             dedupe_seconds=300,
         )
 
+    # Administrators can watch any hand, live, with every card face up.  They are
+    # spectators: this is the read-only view, so there is nothing to act on.
+    if getattr(request.user, "is_staff", False):
+        return _everything_read_only_view(request, hand)
+
     access = app.visibility.hand_access(hand=hand, viewer=viewer)
 
     if access.mode is app.visibility.HandViewMode.forbidden:

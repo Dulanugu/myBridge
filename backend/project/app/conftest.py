@@ -34,9 +34,16 @@ def clear_django_cache(settings: Settings):
 @pytest.fixture(autouse=True)
 def shaddap_complaints_about_missing_staticfiles_manifest_entries(settings: Settings):
     # https://docs.djangoproject.com/en/dev/ref/contrib/staticfiles/#django.contrib.staticfiles.storage.ManifestStaticFilesStorage.manifest_strict
-    settings.STORAGES["staticfiles"]["BACKEND"] = (
-        "django.contrib.staticfiles.storage.StaticFilesStorage"
-    )
+    # Assign the whole setting rather than mutating the nested dict: assignment
+    # fires setting_changed, which resets django.core.files.storage.storages.  A
+    # mutation leaves a ManifestStaticFilesStorage instance cached from an earlier
+    # test, and the manifest then names hashed icon files that finders cannot find.
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
 
 
 @pytest.fixture(scope="session", autouse=True)

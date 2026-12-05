@@ -143,6 +143,9 @@
                                style="width: 5.5rem" />
                         <button class="btn btn-sm btn-outline-secondary" type="submit">应用</button>
                     </form>
+                    {% if pool_numbers %}
+                        <span class="room-boards-label">牌副库：第 {{ pool_numbers.0 }}–{{ pool_numbers|last }} 副</span>
+                    {% endif %}
                 </div>
             {% else %}
                 <p class="page-sub mt-2 mb-0">这桌打 {{ boards_per_round }} 副牌，副数由房主决定。</p>

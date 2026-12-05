@@ -12,7 +12,7 @@ from .views import (
     table,
 )
 from .views.board import (
-    BoardListView,
+    board_manage_view,
     board_archive_view,
 )
 from .views.feeds import CompletedTournamentsFeed
@@ -63,7 +63,7 @@ urlpatterns = [
     path("", home_view, name="home"),
     path("guide/", guide_view, name="guide"),
     path("practice/", practice_view, name="practice"),
-    path("board/", BoardListView.as_view(), name="board-list"),
+    path("board/", board_manage_view, name="board-list"),
     path("board/<int:pk>/", board_archive_view, name="board-archive"),
     path("call/", table.details.call_post_view, name="call-post"),
     path("hand/", HandListView.as_view(), name="hand-list"),

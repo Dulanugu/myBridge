@@ -23,12 +23,12 @@
             <p class="page-sub">
                 {{ tournament.status_display }}
                 {% if tournament.status_str == "Complete" %}
-                    {% if tournament.play_completion_deadline %}
-                        · 完成于 {{ tournament.completed_at }} {{ tournament.play_completion_deadline|date:"e" }}
+                    {% if tournament.play_completion_deadline_display %}
+                        · 完成于 {{ tournament.completed_at_display }} {{ tournament.play_completion_deadline_display|date:"e" }}
                     {% endif %}
                 {% elif tournament.status_str == "Running" %}
-                    {% if tournament.play_completion_deadline %}
-                        · 打牌截止 {{ tournament.play_completion_deadline }} {{ tournament.play_completion_deadline|date:"e" }}
+                    {% if tournament.play_completion_deadline_display %}
+                        · 打牌截止 {{ tournament.play_completion_deadline_display }} {{ tournament.play_completion_deadline_display|date:"e" }}
                     {% endif %}
                 {% elif tournament.status_str == "OpenForSignup" %}
                     {% if tournament.signup_deadline %}
@@ -80,6 +80,13 @@
             · 每副节奏 {{ tournament.tempo_seconds }} 秒
         </p>
     </section>
+
+    {% if movement_error %}
+        <div class="alert alert-warning">
+            {{ movement_error }}
+            {% if can_delete %}<span class="ms-2">管理员可以直接删除这场比赛。</span>{% endif %}
+        </div>
+    {% endif %}
 
     {% if is_paused %}
         <div class="alert alert-warning">比赛已由裁判暂停，恢复前谁都不能叫牌或出牌。</div>

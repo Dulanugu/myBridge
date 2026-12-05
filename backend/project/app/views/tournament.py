@@ -22,6 +22,7 @@ from django.views.decorators.http import require_http_methods
 
 import app.director_laws
 import app.models
+import app.models.board
 import app.models.official
 import app.models.tournament
 import app.rendering
@@ -219,11 +220,17 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "speed_things_up_button": "",
         "can_direct": viewer is not None and viewer.is_director,
         "scoreboard": t.final_scoreboard() if t.is_complete else None,
-        "can_delete": viewer is not None
-        and not t.is_private
-        and (viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk))
-        and not t.hands().exists(),
+        "can_delete": not t.is_private
+        and (
+            bool(getattr(request.user, "is_staff", False))
+            or (
+                viewer is not None
+                and (viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk))
+                and not t.hands().exists()
+            )
+        ),
         "is_paused": t.is_paused,
+        "movement_error": "",
     }
     if t.signup_deadline_has_passed():
         # Only display the movement if every board in the tournament was assigned a group -- otherwise it's an old
@@ -233,6 +240,14 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                 movement = t.get_movement()
             except app.models.tournament.NoPairs:
                 pass
+            except AssertionError:
+                # A tournament whose pairs do not pair up (somebody withdrew after the
+                # signup deadline, say) cannot lay out a movement.  That is a bad state
+                # for the event, not a reason for a 500 page.
+                logger.exception("Could not build a movement for %s", t)
+                context["movement_error"] = (
+                    "这场比赛的对数不完整（有人退赛或数据不完整），暂时无法显示轮转和成绩。"
+                )
             else:
                 context["movement_boards_per_round"] = movement.boards_per_round_per_table
                 tab_dict = annotate_grid_with_hand_links(request, t, movement)
@@ -365,7 +380,7 @@ def tournament_list_view(request: AuthedHttpRequest) -> TemplateResponse:
 
 
 @require_http_methods(["GET", "POST"])
-@logged_in_as_player_required()
+@login_required
 def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
     """Create a public tournament: name it, pick the boards, set the signup window."""
     if request.method == "GET":
@@ -378,6 +393,7 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
                 "first_board": 1,
                 "deadline_minutes": 60,
                 "deadline_choices": _DEADLINE_CHOICES,
+                "pool_numbers": app.models.board.pool_numbers(),
             },
         )
 
@@ -405,6 +421,20 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
     if deadline_minutes not in _DEADLINE_CHOICES:
         errors.append("报名截止时间不对。")
 
+    available = app.models.board.pool_numbers()
+    if available:
+        wanted = range(first_board, first_board + boards)
+        missing = [n for n in wanted if n not in set(available)]
+        if missing:
+            errors.append(
+                "牌副库目前只有第 {lo}–{hi} 副，第 {missing} 副不存在；"
+                "请先在「牌副管理」生成，或改用库里有的编号。".format(
+                    lo=available[0],
+                    hi=available[-1],
+                    missing="、".join(str(n) for n in missing),
+                )
+            )
+
     if errors:
         for message in errors:
             django_web_messages.error(request, message)
@@ -417,6 +447,7 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
                 "deadline_minutes": deadline_minutes or 60,
                 "deadline_choices": _DEADLINE_CHOICES,
                 "name": name,
+                "pool_numbers": available,
             },
         )
 
@@ -427,8 +458,12 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
         first_board_number=first_board,
         total_boards_per_pair=boards,
         signup_deadline=timezone.now() + datetime.timedelta(minutes=deadline_minutes),
-        created_by=request.user.player,
+        created_by=getattr(request.user, "player", None),
     )
+    tournament.board_deals = app.models.board.freeze_deals(
+        tournament=tournament, first_board_number=first_board, count=boards
+    )
+    tournament.save(update_fields=["board_deals"])
 
     django_web_messages.success(
         request, f"比赛「{tournament.short_string()}」建好了，可以报名了。"
@@ -439,7 +474,7 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
-@logged_in_as_player_required()
+@login_required
 def tournament_delete_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     """Delete a public tournament you created (or any, if you are a director).
 
@@ -447,17 +482,25 @@ def tournament_delete_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     with it, and a formal event's record has to outlive the button.
     """
     t: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
-    viewer: app.models.Player | None = request.user.player
+    viewer: app.models.Player | None = getattr(request.user, "player", None)
 
     if t.is_private:
         return Forbid("私人房间请用房间页的退出/结束，不是这里删。")
 
-    if viewer is None or not (
-        viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk)
+    is_admin = bool(getattr(request.user, "is_staff", False))
+    if not (
+        is_admin
+        or (
+            viewer is not None
+            and (
+                viewer.is_director
+                or (t.created_by_id is not None and t.created_by_id == viewer.pk)
+            )
+        )
     ):
-        return Forbid("只有建这场比赛的人或裁判能删除它。")
+        return Forbid("只有建这场比赛的人、裁判或管理员能删除它。")
 
-    if t.hands().exists():
+    if t.hands().exists() and not is_admin:
         django_web_messages.error(request, "这场已经发过牌了，不能删除。")
         return HttpResponseRedirect(reverse("app:tournament", kwargs={"pk": t.pk}))
 

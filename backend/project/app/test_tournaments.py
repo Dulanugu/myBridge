@@ -774,3 +774,28 @@ def test_a_tournament_stops_at_the_configured_boards(everybodys_password: str) -
     tournament.refresh_from_db()
     assert tournament.is_complete
     assert tournament.hands().count() == num_tables * 2
+
+
+@pytest.mark.django_db
+def test_a_tournament_with_an_odd_number_of_pairs_still_renders(db: None) -> None:
+    """Three pairs need a phantom, and the movement assert used to 500 the page."""
+    import app.testutils
+
+    tournament = app.testutils.create_a_tournament(
+        stage="playing", num_pairs=3, boards_per_round_per_table=1
+    )
+    client = Client()
+    response = client.get(reverse("app:tournament", kwargs={"pk": tournament.pk}))
+    # The point is that a bad pair count gives a page, not a 500.
+    assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_the_far_future_deadline_sentinel_does_not_break_the_page(db: None) -> None:
+    tournament = Tournament.objects.create(
+        signup_deadline=now() - datetime.timedelta(hours=1),
+        play_completion_deadline=app.models.tournament.WAY_DISTANT_PLAY_COMPLETION_DEADLINE,
+    )
+    client = Client()
+    response = client.get(reverse("app:tournament", kwargs={"pk": tournament.pk}))
+    assert response.status_code == 200

@@ -52,10 +52,10 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    {% if tournament.play_completion_deadline %}
-                                        <time datetime="{{ tournament.play_completion_deadline.isoformat }}"
-                                              class="isoformat">{{ tournament.play_completion_deadline.isoformat }}</time>
-                                        <span class="humanize-me">{{ tournament.play_completion_deadline|humanized_timestamp }}</span>
+                                    {% if tournament.play_completion_deadline_display %}
+                                        <time datetime="{{ tournament.play_completion_deadline_display.isoformat }}"
+                                              class="isoformat">{{ tournament.play_completion_deadline_display.isoformat }}</time>
+                                        <span class="humanize-me">{{ tournament.play_completion_deadline_display|humanized_timestamp }}</span>
                                     {% else %}
                                         —
                                     {% endif %}

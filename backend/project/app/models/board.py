@@ -6,13 +6,14 @@ import random
 from typing import TYPE_CHECKING, Any
 
 import more_itertools
+import os
 
 # A "board" is a little tray with four slots, labeled "North", "East", "West", and "South".  The labels might be red,
 # indicating that that pair is vulnerable; or not.  https://en.wikipedia.org/wiki/Board_(bridge) One of the four slots
 # says "dealer" next to it.  In each slot are -- you guessed it -- 13 cards.  The board is thus a pre-dealt hand.
 from django.conf import settings
 from django.contrib import admin
-from django.db import models
+from django.db import models, transaction
 
 import app.zh
 from app.rules import Card, Seat
@@ -83,20 +84,196 @@ class BoardManager(models.Manager):
         self, *, display_number: int, tournament: Tournament, group: str
     ) -> tuple[Board, bool]:
         assert len(group) == 1
-        defaults = board_attributes_from_display_number(
-            display_number=display_number,
-            rng_seeds=[
-                str(display_number).encode(),
-                str(tournament.pk).encode(),
-                settings.SECRET_KEY.encode(),
-            ],
-        )
+        # A tournament freezes the deals it was created with, so that editing the
+        # pool afterwards cannot quietly change a competition.  Older tournaments
+        # (and boards beyond the frozen range) fall back to the pool, then to a
+        # deterministic deal.
+        frozen = None
+        if tournament.board_deals:
+            frozen = next(
+                (
+                    deal
+                    for deal in tournament.board_deals
+                    if deal.get("display_number") == display_number
+                ),
+                None,
+            )
+        if frozen is not None:
+            defaults = {
+                "display_number": display_number,
+                "dealer": frozen["dealer"],
+                "ns_vulnerable": frozen["ns_vulnerable"],
+                "ew_vulnerable": frozen["ew_vulnerable"],
+                "north_cards": frozen["north_cards"],
+                "east_cards": frozen["east_cards"],
+                "south_cards": frozen["south_cards"],
+                "west_cards": frozen["west_cards"],
+            }
+        else:
+            pre_dealt = PreDealtBoard.objects.filter(number=display_number).first()
+            if pre_dealt is not None:
+                defaults = {
+                    "display_number": display_number,
+                    "dealer": pre_dealt.dealer,
+                    "ns_vulnerable": pre_dealt.ns_vulnerable,
+                    "ew_vulnerable": pre_dealt.ew_vulnerable,
+                    "north_cards": pre_dealt.north_cards,
+                    "east_cards": pre_dealt.east_cards,
+                    "south_cards": pre_dealt.south_cards,
+                    "west_cards": pre_dealt.west_cards,
+                }
+            else:
+                defaults = board_attributes_from_display_number(
+                    display_number=display_number,
+                    rng_seeds=[
+                        str(display_number).encode(),
+                        str(tournament.pk).encode(),
+                        settings.SECRET_KEY.encode(),
+                    ],
+                )
 
         defaults["group"] = group
 
         return self.get_or_create(
             defaults=defaults, tournament=tournament, display_number=display_number
         )
+
+
+def freeze_deals(
+    *, tournament: "Tournament", first_board_number: int, count: int
+) -> list[dict]:
+    """The deals a new event will play, frozen now.
+
+    Pool boards are used where the pool has that number; numbers the pool lacks get
+    the usual deterministic deal, so an event created while the pool was empty keeps
+    the boards it was created with even after an administrator fills the pool.
+    """
+    pool = {board.number: board for board in PreDealtBoard.objects.all()}
+    deals = []
+    for number in range(first_board_number, first_board_number + count):
+        pool_board = pool.get(number)
+        if pool_board is not None:
+            deals.append(
+                {
+                    "display_number": number,
+                    "dealer": pool_board.dealer,
+                    "ns_vulnerable": pool_board.ns_vulnerable,
+                    "ew_vulnerable": pool_board.ew_vulnerable,
+                    "north_cards": pool_board.north_cards,
+                    "east_cards": pool_board.east_cards,
+                    "south_cards": pool_board.south_cards,
+                    "west_cards": pool_board.west_cards,
+                }
+            )
+        else:
+            attrs = board_attributes_from_display_number(
+                display_number=number,
+                rng_seeds=[
+                    str(number).encode(),
+                    str(tournament.pk).encode(),
+                    settings.SECRET_KEY.encode(),
+                ],
+            )
+            deals.append(attrs)
+    return deals
+
+
+def pool_numbers() -> list[int]:
+    return list(PreDealtBoard.objects.order_by("number").values_list("number", flat=True))
+
+
+class PreDealtBoardManager(models.Manager):
+    def generate(self, count: int) -> list["PreDealtBoard"]:
+        """Make `count` fresh random boards, numbered after the highest one."""
+        assert 1 <= count <= 100, count
+        last = self.aggregate(models.Max("number"))["number__max"] or 0
+        made: list[PreDealtBoard] = []
+        for offset in range(1, count + 1):
+            number = last + offset
+            attrs = board_attributes_from_display_number(
+                display_number=number, rng_seeds=[os.urandom(16)]
+            )
+            attrs.pop("display_number")
+            made.append(self.create(number=number, **attrs))
+        return made
+
+    def renumber(self) -> None:
+        """Compact the numbering to 1..N after a deletion, so no holes remain."""
+        with transaction.atomic():
+            # Ascending order is what makes this safe: each board moves to a position
+            # no higher than where it started, and any board that used to sit there
+            # has already been moved further down in an earlier step.
+            for position, board in enumerate(self.order_by("number"), start=1):
+                if board.number == position:
+                    continue
+                board.number = position
+                board.save(update_fields=["number"])
+
+
+_RANK_ORDER = "AKQJT98765432"
+
+
+class PreDealtBoard(models.Model):
+    """A board an administrator dealt ahead of time, for tournaments to play.
+
+    Tournaments copy the deal when they create their own `Board` row, so deleting one
+    of these never disturbs a competition that has already started.
+    """
+
+    number = models.PositiveSmallIntegerField(unique=True)
+    dealer = models.CharField(max_length=1)
+    ns_vulnerable = models.BooleanField(default=False)
+    ew_vulnerable = models.BooleanField(default=False)
+
+    north_cards = models.CharField(max_length=26)
+    east_cards = models.CharField(max_length=26)
+    south_cards = models.CharField(max_length=26)
+    west_cards = models.CharField(max_length=26)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = PreDealtBoardManager()
+
+    class Meta:
+        ordering = ["number"]
+
+    def __str__(self) -> str:
+        return f"第 {self.number} 副"
+
+    def vulnerability_string(self) -> str:
+        return app.zh.vulnerability_text(
+            ns_vulnerable=self.ns_vulnerable, ew_vulnerable=self.ew_vulnerable
+        )
+
+    @property
+    def fancy_dealer(self) -> str:
+        return app.zh.seat_text(self.dealer)
+
+    @staticmethod
+    def _format_hand(cards: str) -> str:
+        by_suit: dict[str, list[str]] = {suit: [] for suit in "♠♥♦♣"}
+        for offset in range(0, len(cards), 2):
+            by_suit[cards[offset]].append(cards[offset + 1])
+        return " ".join(
+            suit + ("".join(sorted(ranks, key=_RANK_ORDER.index)) or "—")
+            for suit, ranks in by_suit.items()
+        )
+
+    @property
+    def north_text(self) -> str:
+        return self._format_hand(self.north_cards)
+
+    @property
+    def east_text(self) -> str:
+        return self._format_hand(self.east_cards)
+
+    @property
+    def south_text(self) -> str:
+        return self._format_hand(self.south_cards)
+
+    @property
+    def west_text(self) -> str:
+        return self._format_hand(self.west_cards)
 
 
 class Board(models.Model):

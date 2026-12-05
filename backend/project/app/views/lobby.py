@@ -47,7 +47,9 @@ def _my_rooms(viewer: Player | None) -> list[app.models.Tournament]:
     )
 
 
-def _hands_in_progress(viewer: Player | None) -> list[app.models.Hand]:
+def _hands_in_progress(
+    viewer: Player | None, *, viewer_is_admin: bool = False
+) -> list[app.models.Hand]:
     rv = []
     for hand in (
         app.models.Hand.objects.filter(
@@ -58,9 +60,10 @@ def _hands_in_progress(viewer: Player | None) -> list[app.models.Hand]:
         .select_related("board__tournament")
         .order_by("-last_action_time")[:12]
     ):
-        access = app.visibility.hand_access(hand=hand, viewer=viewer)
-        if access.mode is app.visibility.HandViewMode.forbidden:
-            continue
+        if not viewer_is_admin:
+            access = app.visibility.hand_access(hand=hand, viewer=viewer)
+            if access.mode is app.visibility.HandViewMode.forbidden:
+                continue
         rv.append(hand)
     return rv
 
@@ -82,7 +85,9 @@ def lobby(request) -> HttpResponse:
     context = {
         "open_tournaments": _open_tournaments(),
         "my_rooms": _my_rooms(viewer),
-        "hands_in_progress": _hands_in_progress(viewer),
+        "hands_in_progress": _hands_in_progress(
+            viewer, viewer_is_admin=bool(getattr(request.user, "is_staff", False))
+        ),
         "has_player": viewer is not None,
     }
     return TemplateResponse(request=request, template="lobby.html", context=context)
@@ -109,7 +114,12 @@ def lobby_hands_view(request) -> HttpResponse:
     return TemplateResponse(
         request=request,
         template="lobby-hands-partial.html",
-        context={"hands_in_progress": _hands_in_progress(_viewer(request))},
+        context={
+            "hands_in_progress": _hands_in_progress(
+                _viewer(request),
+                viewer_is_admin=bool(getattr(request.user, "is_staff", False)),
+            )
+        },
     )
 
 
