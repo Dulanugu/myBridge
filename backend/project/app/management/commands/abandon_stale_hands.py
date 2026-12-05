@@ -39,7 +39,8 @@ class Command(BaseCommand):
             self.stdout.write(f"会作废 {stale.count()} 副牌（超过 {STALE_HAND_AFTER} 没动过）")
             for hand in stale:
                 seats = [getattr(hand, direction) for direction in attribute_names]
-                self.stdout.write(f"  {hand}  seats={seats}")
+                names = [p.name if p is not None else None for p in seats]
+                self.stdout.write(f"  {hand}  seats={names}")
             return
 
         count = abandon_stale_hands()
