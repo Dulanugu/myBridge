@@ -444,10 +444,12 @@ class Tournament(models.Model):
     )
 
     kibitz_delay_seconds = models.PositiveSmallIntegerField(
-        default=0,
+        default=30,
         db_comment=(
             "Spectators see a hand as of this many seconds ago; 0 shows it live. "
-            "Players at the table and directors are never delayed."
+            "Players at the table and directors are never delayed.  The default is "
+            "non-zero because a delay of zero means nobody may watch a table that is "
+            "still going to play this board."
         ),
     )
 

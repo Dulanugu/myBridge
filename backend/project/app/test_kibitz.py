@@ -152,13 +152,14 @@ def test_a_nonsense_delay_is_refused(usual_setup: Hand) -> None:
 
     c = Client()
     c.force_login(director.user)
+    before = tournament.kibitz_delay_seconds
     for bad in ("-5", "9999", "abc"):
         c.post(
             reverse("app:director-kibitz-delay", kwargs={"pk": tournament.pk}),
             {"kibitz_delay_seconds": bad},
         )
         tournament.refresh_from_db()
-        assert tournament.kibitz_delay_seconds == 0, bad
+        assert tournament.kibitz_delay_seconds == before, bad
 
 
 @pytest.mark.django_db

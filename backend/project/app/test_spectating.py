@@ -1,0 +1,96 @@
+"""观战：who gets to watch a live table, and what the pages offer them."""
+
+import pytest
+from django.contrib.auth import models as auth_models
+from django.test import Client
+
+import app.models
+from app.bot_driver import advance_due_bots
+from app.live_tables import live_hand_rows
+from app.testutils import create_a_tournament
+from app.visibility import HandViewMode, hand_access
+
+
+def _spectator(name: str = "onlooker") -> app.models.Player:
+    user = auth_models.User.objects.create_user(name)
+    return app.models.Player.objects.create(user=user)
+
+
+@pytest.mark.django_db
+def test_the_page_lists_live_hands_for_whoever_is_looking() -> None:
+    """Before this, the tournament page listed no hands at all -- no door to spectating."""
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    player = hand.North
+    director = _spectator("dir")
+    director.is_director = True
+    director.save()
+    stranger = _spectator("watch")
+
+    assert [row["label"] for row in live_hand_rows(tournament, player)] == ["回到牌桌"]
+    assert [row["label"] for row in live_hand_rows(tournament, director)] == ["裁判查看"]
+    assert [row["label"] for row in live_hand_rows(tournament, stranger)] == ["观战"]
+
+
+@pytest.mark.django_db
+def test_the_tournament_page_shows_the_watch_links() -> None:
+    tournament = create_a_tournament(stage="playing", num_pairs=4, boards_per_round_per_table=1)
+    live = list(tournament.hands())
+    assert live, "a playing tournament should have hands"
+
+    client = Client()
+    client.force_login(_spectator("watcher").user)
+    body = client.get(f"/tournament/{tournament.pk}/").content.decode()
+
+    assert "正在打" in body
+    for hand in live:
+        assert f"/hand/{hand.pk}/" in body, "no link to a live hand"
+    assert "观战" in body
+
+
+@pytest.mark.django_db
+def test_a_single_table_can_be_watched_while_it_is_played() -> None:
+    """A room has one table, so nobody else will ever play this board: watching is safe."""
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+    assert not hand.board.will_be_played_again()
+
+    access = hand_access(hand=hand, viewer=_spectator())
+    assert access.mode is HandViewMode.read_only
+
+
+@pytest.mark.django_db
+def test_a_multi_table_board_needs_a_kibitz_delay_before_strangers_may_watch() -> None:
+    tournament = create_a_tournament(stage="playing", num_pairs=4, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    viewer = _spectator()
+    # The new default is a non-zero delay, so turn it off to test the strict case.
+    tournament.kibitz_delay_seconds = 0
+    tournament.save(update_fields=["kibitz_delay_seconds"])
+    assert hand_access(hand=hand, viewer=viewer).mode is HandViewMode.forbidden
+
+    tournament.kibitz_delay_seconds = 30
+    tournament.save(update_fields=["kibitz_delay_seconds"])
+    hand.refresh_from_db()
+    assert hand_access(hand=hand, viewer=viewer).mode is HandViewMode.read_only
+
+
+@pytest.mark.django_db
+def test_bots_move_without_anybody_clicking() -> None:
+    """The whole point of the clock's bot tick: a computer seat has no page to click."""
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    before = hand.call_set.count() + hand.play_set.count()
+    moved = advance_due_bots()
+    hand.refresh_from_db()
+    after = hand.call_set.count() + hand.play_set.count()
+
+    assert moved >= 1
+    assert after > before

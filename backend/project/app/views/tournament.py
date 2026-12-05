@@ -21,6 +21,7 @@ from django.utils.safestring import SafeString
 from django.views.decorators.http import require_http_methods
 
 import app.director_laws
+import app.live_tables
 import app.models
 import app.models.board
 import app.models.official
@@ -219,6 +220,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "signup_table_count": (len(signed_up_pairs) + 1) // 2,
         "speed_things_up_button": "",
         "can_direct": viewer is not None and viewer.is_director,
+        "live_hands": app.live_tables.live_hand_rows(t, viewer),
         "scoreboard": t.final_scoreboard() if t.is_complete else None,
         "can_delete": not t.is_private
         and (

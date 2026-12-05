@@ -321,7 +321,14 @@ class Board(models.Model):
         # If that number == the number of tables in this tournament, then no
         # otherwise yes
         mvmt = self.tournament.get_movement()
-        return num_completed_hands < len(mvmt.table_settings_by_zb_table_number)
+        num_tables = len(mvmt.table_settings_by_zb_table_number)
+
+        if num_tables <= 1:
+            # 私人房间只有一张桌子，这副牌不会有人再打一次，所以现在让人旁观
+            # 也泄露不了什么。（不这么写的话，单桌在打完之前一律算“还会再打”。）
+            return False
+
+        return num_completed_hands < num_tables
 
     def save(self, *args, **kwargs):
         assert isinstance(self.north_cards, str), f"Those bastards!! {self.north_cards=}"

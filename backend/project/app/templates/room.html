@@ -188,16 +188,17 @@
                 <p class="page-sub mt-2 mb-0">「再来一局」会用同样的人、同样的房间号，重新发牌。</p>
             {% endif %}
         {% elif is_started %}
-            <p class="page-sub">
-                比赛已经开始。
-                {% if hands %}
-                    牌副：
-                    {% for hand in hands %}
-                        <a href="{% url 'app:hand-dispatch' pk=hand.pk %}">第 {{ hand.board.display_number }} 副</a>
-                        {% if not forloop.last %} · {% endif %}
+            <p class="page-sub">比赛已经开始。</p>
+            {% if live_hands %}
+                <div class="d-flex gap-2 flex-wrap">
+                    {% for row in live_hands %}
+                        <a class="btn btn-sm btn-outline-secondary"
+                           href="{% url 'app:hand-dispatch' pk=row.pk %}">
+                            第 {{ row.board_number }} 副 · {{ row.label }}
+                        </a>
                     {% endfor %}
-                {% endif %}
-            </p>
+                </div>
+            {% endif %}
         {% elif can_start %}
             <form method="post" action="{% url 'app:room-start' code=code %}" class="m-0">
                 {% csrf_token %}
