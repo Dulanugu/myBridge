@@ -114,3 +114,20 @@ def test_every_table_is_visited_even_when_one_is_blocked(monkeypatch) -> None:
 
     assert set(visited) == {blocked, wanted}, "a table was skipped"
     assert moved >= 1
+
+@pytest.mark.django_db
+def test_the_room_page_offers_the_watch_button_too() -> None:
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    tournament.is_private = True
+    tournament.join_code = "ABC234"
+    tournament.save(update_fields=["is_private", "join_code"])
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    client = Client()
+    client.force_login(_spectator("room_watcher").user)
+    body = client.get(f"/room/{tournament.join_code}/").content.decode()
+
+    assert "正在打" not in body  # the room page has its own wording
+    assert f"/hand/{hand.pk}/" in body
+    assert "观战" in body
