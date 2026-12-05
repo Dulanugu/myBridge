@@ -207,7 +207,8 @@ def _card_to_html(
         return SafeString(
             f'<button type="button" class="pcard confirm-click{modifier}" data-suit="{suit}" '
             f'name="card" value="{card.serialize()}" '
-            f'hx-post="{reverse("app:play-post")}" hx-trigger="confirmed" hx-swap="none">'
+            f'hx-post="{reverse("app:play-post")}" hx-trigger="confirmed" hx-swap="none" '
+            f'data-once hx-sync="this:drop">'
             f"{_card_face(card)}</button>"
         )
     return SafeString(
@@ -506,6 +507,7 @@ def bidding_box_buttons(
             + f"""hx-post="{call_post_endpoint}" """
             + hx_trigger
             + """hx-swap="none" """
+            + """data-once hx-sync="this:drop" """
             + f"""name="call" value="{call.serialize()}" """
             + f"""class="{class_}{confirm_class}"{title} {"" if active else "disabled"}>"""
             + text

@@ -2160,3 +2160,11 @@ button.pcard--dim:hover {
         animation: none;
     }
 }
+/* 提交中的叫牌/出牌按钮：一次只认一个请求。
+   连点时的第二个请求由 bridge-game.js 的锁挡掉，这里给它一个看得见的交代：
+   变淡、不再接受点击，直到页面被换掉。 */
+.pcard.is-sending,
+.bid-btn.is-sending {
+    opacity: 0.55;
+    pointer-events: none;
+}
