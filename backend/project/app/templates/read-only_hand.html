@@ -95,6 +95,21 @@
 
     <div class="game-body">
         <div>
+            {# 牌桌放大版：裁判/观众直接看到每一家的牌（能不能看由 visibility 决定， #}
+            {# 这里只负责画）。放最上面，因为看牌桌比看四列手牌直观。 #}
+            <section class="panel">
+                <div class="panel-title">
+                    牌桌{% if can_direct %}（裁判视角：四家明牌）{% endif %}
+                </div>
+                {% include "reveal-table.html" %}
+                {% if can_direct %}
+                    <p class="page-sub mt-2 mb-0">
+                        想暂停、改分、看操作日志：
+                        <a href="{% url 'app:director-dashboard' pk=hand.board.tournament.pk %}">打开裁判台</a>
+                    </p>
+                {% endif %}
+            </section>
+
             {% include "four-hands.html" %}
         </div>
         <aside class="game-side">

@@ -132,6 +132,29 @@ def test_every_table_is_visited_even_when_one_is_blocked(monkeypatch) -> None:
     assert moved >= 1
 
 @pytest.mark.django_db
+def test_the_watch_page_lays_every_hand_out_on_the_table() -> None:
+    """A director -- and the audience -- want the table, with every seat face up."""
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    director = _spectator("table_dir")
+    director.is_director = True
+    director.save()
+
+    client = Client()
+    client.force_login(director.user)
+    body = client.get(f"/hand/{hand.pk}/").content.decode()
+
+    assert "bridge-table--reveal" in body, "no table on the watch page"
+    reveal = body.split("bridge-table--reveal", 1)[1].split('id="four-hands"', 1)[0]
+    assert reveal.count("pcard is-static") == 52, "not every card is face up on the table"
+    assert "card-back" not in reveal, "a card back leaked into the table"
+    assert "裁判视角" in body
+    assert "打开裁判台" in body
+
+
+@pytest.mark.django_db
 def test_the_room_page_offers_the_watch_button_too() -> None:
     tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
     tournament.is_private = True

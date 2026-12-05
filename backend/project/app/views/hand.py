@@ -706,6 +706,11 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
     c = a.status
 
     context = _four_hands_context_for_hand(as_viewed_by=None, hand=hand, as_dealt=True)
+    # The reveal table draws the trick in the middle, so it needs the same 3x3 rows the
+    # interactive page has.  `as_dealt=True` above means the cards are not truncated by
+    # the kibitz delay, but the *plays* are: this context comes from `xscript`, which is
+    # already cut to the spectator's cutoff.
+    context |= _three_by_three_trick_display_context_for_hand(hand, xscript=xscript)
 
     # 打完的牌才做双明手复盘：正在打的牌算出来会泄露“还能拿几墩”。
     # 键总是存在（django-fastdev 会对缺键报错）。
@@ -750,6 +755,14 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
         }
 
     context |= _hand_result_context(hand=hand, viewer=_player_of(request))
+
+    # The table layout in reveal-table.html is shared with the interactive page, so it
+    # needs the same seat geometry.  With no viewer, South is at the bottom.
+    context["seat_positions"] = seat_positions_for(None)
+    context["can_direct"] = bool(getattr(getattr(request, "user", None), "is_staff", False)) or (
+        (viewer := _player_of(request)) is not None and viewer.is_director
+    )
+
     return TemplateResponse(
         request,
         "read-only_hand.html",
