@@ -371,6 +371,10 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
         self.is_complete = True
         self.save(update_fields=["claim_accepted_by", "claim_accepted_at", "is_complete"])
 
+        # A claimed hand is a finished hand: settle it (clear bot flags, deal the next
+        # board, or finish the tournament) the same way a played-out one is settled.
+        self.do_end_of_hand_stuff()
+
     def reject_claim(self, *, player: Player) -> None:
         if not self.has_pending_claim:
             raise HandError("现在没有待确认的声称。")
@@ -767,8 +771,7 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
                             viewer_may_control_this_seat=r == controlling_player,
                         ),
                         tempo_seconds=self.tournament.tempo_seconds,
-                        show_hint_button=r.is_my_turn_to_interact(),
-                    ),
+                                ),
                     player=r,
                 )
 

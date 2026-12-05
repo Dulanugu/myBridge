@@ -2006,3 +2006,157 @@ button.pcard--dim:hover {
     font-size: .68rem;
     font-style: normal;
 }
+
+/* Front page: one big spade filled with a moving gradient (the Vercel-triangle idea). */
+.landing {
+    min-height: calc(100vh - 52px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: clamp(2.5rem, 7vh, 5rem) 1.5rem clamp(2rem, 5vh, 3.5rem);
+}
+
+.landing-spade-wrap {
+    position: relative;
+    width: clamp(150px, 17vw, 220px);
+    aspect-ratio: 1 / 1.12;
+    margin-bottom: 2rem;
+    animation: landingFloat 7s ease-in-out infinite;
+}
+
+.landing-spade-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -18%;
+    background: radial-gradient(closest-side, rgba(17, 17, 17, .22), rgba(17, 17, 17, .06) 55%, transparent 72%);
+    filter: blur(24px);
+    animation: landingGlow 6s ease-in-out infinite alternate;
+}
+
+.landing-spade {
+    position: absolute;
+    inset: 0;
+    -webkit-mask: url("spade-mask.svg") center / contain no-repeat;
+    mask: url("spade-mask.svg") center / contain no-repeat;
+    overflow: hidden;
+    filter: drop-shadow(0 18px 30px rgba(15, 23, 42, .18));
+}
+
+.landing-spade::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(140deg, #b4b4b4 0%, #5e5e5e 14%, #1a1a1a 34%, #000 54%, #2e2e2e 72%, #050505 100%);
+}
+
+.landing-spade::after {
+    content: "";
+    position: absolute;
+    inset: -40%;
+    background: linear-gradient(112deg, transparent 34%, rgba(255, 255, 255, .95) 46%, rgba(255, 255, 255, .45) 53%, transparent 63%);
+    mix-blend-mode: screen;
+    animation: landingSheen 7s ease-in-out infinite;
+}
+
+
+
+@keyframes landingSheen {
+    0%, 100% {
+        transform: translate(-45%, -20%) rotate(8deg);
+    }
+    55% {
+        transform: translate(45%, 25%) rotate(8deg);
+    }
+}
+
+@keyframes landingFloat {
+    0%, 100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-8px);
+    }
+}
+
+@keyframes landingGlow {
+    from {
+        opacity: .55;
+        transform: scale(.96);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1.04);
+    }
+}
+
+.landing-title {
+    margin: .9rem 0 .9rem;
+    font-size: clamp(2.1rem, 4.6vw, 3.4rem);
+    font-weight: 600;
+    letter-spacing: -.04em;
+    line-height: 1.08;
+}
+
+.landing-sub {
+    max-width: 30rem;
+    margin: 0 0 1.8rem;
+    color: var(--ink-2);
+    font-size: 1.05rem;
+    line-height: 1.6;
+}
+
+.landing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    justify-content: center;
+}
+
+.landing-links {
+    display: flex;
+    gap: .6rem;
+    margin-top: 1.4rem;
+    color: var(--ink-2);
+    font-size: .9rem;
+}
+
+.landing-links a {
+    color: var(--ink-2);
+    text-decoration: none;
+}
+
+.landing-links a:hover {
+    color: var(--ink);
+}
+
+.landing-features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.25rem;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 1rem 1.5rem 4rem;
+}
+
+.landing-features h3 {
+    margin: 0 0 .4rem;
+    font-size: 1rem;
+}
+
+.landing-features p {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: .92rem;
+    line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .landing-spade::before,
+    .landing-spade::after,
+    .landing-spade-wrap,
+    .landing-spade-wrap::before {
+        animation: none;
+    }
+}

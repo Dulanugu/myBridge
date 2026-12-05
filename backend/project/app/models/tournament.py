@@ -242,6 +242,7 @@ class TournamentManager(models.Manager):
             "signup_deadline", timezone.now() + PRIVATE_ROOM_SIGNUP_WINDOW
         )
         kwargs.setdefault("boards_per_round_per_table", 4)
+        kwargs.setdefault("total_boards_per_pair", kwargs["boards_per_round_per_table"])
         wanted_code = kwargs.pop("join_code", None)
         with transaction.atomic():
             if wanted_code is not None:
@@ -308,6 +309,12 @@ class Tournament(models.Model):
     first_board_number = models.PositiveSmallIntegerField(
         default=1,
         db_comment="The number of the first board dealt in this event; boards run first..first+N-1",
+    )
+
+    total_boards_per_pair = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        db_comment="How many boards each pair plays in total before the event is over; null means the movement decides",
     )
 
     completed_at = models.DateTimeField(null=True, blank=True)
@@ -661,6 +668,16 @@ class Tournament(models.Model):
             while (num_completed_rounds := self.the_round_just_ended()) is not None:
                 advanced = True
 
+                # A room or a tournament created with "play N boards" ends once each
+                # pair has played N boards, instead of running the movement's extra
+                # rounds (which would deal N more boards per table every round).
+                cap = self.total_boards_per_pair
+                if cap is not None:
+                    num_tables = len(self.get_movement().table_settings_by_zb_table_number)
+                    if self.hands().filter(is_complete=True).count() >= cap * num_tables:
+                        self.maybe_complete()
+                        break
+
                 if num_completed_rounds >= self.get_movement().num_rounds:
                     self.maybe_complete()
                     break
@@ -884,6 +901,68 @@ class Tournament(models.Model):
                 # start; advancing here would deal boards nobody will ever play.
                 player.abandon_my_hand(reason=reason, advance_round=False)
                 player.save()
+
+    def final_standings(self) -> list[dict]:
+        """Every pair's raw score on every board, the total, and their percentage.
+
+        The total is what the user asked for: the plain sum of the raw scores on the
+        boards the pair played.  Matchpoints live alongside it, but in a one-table
+        room they are all 50% and only the raw total says who won.
+        """
+        rows: dict[tuple[Player, Player], dict] = {}
+        for hand in (
+            self.hands()
+            .filter(is_complete=True)
+            .select_related("board")
+            .order_by("board__display_number")
+        ):
+            final = hand.final_score()
+            if final is None:
+                continue
+            if isinstance(final, int):
+                ns_points = ew_points = 0
+            else:
+                ns_points = final.north_south_points
+                ew_points = final.east_west_points
+
+            for pair, points in (
+                ((hand.North, hand.South), ns_points),
+                ((hand.East, hand.West), ew_points),
+            ):
+                row = rows.setdefault(
+                    pair, {"pair": pair, "total": 0, "boards": {}, "percentage": None}
+                )
+                row["total"] += points
+                row["boards"][hand.board.display_number] = points
+
+        percentages = self.matchpoints_by_pair()
+        for pair, row in rows.items():
+            if pair in percentages:
+                row["percentage"] = percentages[pair][1]
+
+        ordered = sorted(
+            rows.values(),
+            key=lambda row: (-row["total"], -len(row["boards"])),
+        )
+        return ordered
+
+    def final_scoreboard(self) -> dict:
+        """`final_standings` shaped for a template: header boards plus rows of cells."""
+        rows = self.final_standings()
+        boards = sorted({b for row in rows for b in row["boards"]})
+        return {
+            "boards": boards,
+            "rows": [
+                {
+                    "p1": row["pair"][0],
+                    "p2": row["pair"][1],
+                    "cells": [row["boards"].get(b) for b in boards],
+                    "total": row["total"],
+                    "percentage": row["percentage"],
+                }
+                for row in rows
+            ],
+        }
 
     def maybe_complete(self) -> None:
         with transaction.atomic():

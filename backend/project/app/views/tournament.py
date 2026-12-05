@@ -218,6 +218,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "signup_table_count": (len(signed_up_pairs) + 1) // 2,
         "speed_things_up_button": "",
         "can_direct": viewer is not None and viewer.is_director,
+        "scoreboard": t.final_scoreboard() if t.is_complete else None,
         "can_delete": viewer is not None
         and not t.is_private
         and (viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk))
@@ -424,6 +425,7 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
         name=name,
         boards_per_round_per_table=boards,
         first_board_number=first_board,
+        total_boards_per_pair=boards,
         signup_deadline=timezone.now() + datetime.timedelta(minutes=deadline_minutes),
         created_by=request.user.player,
     )

@@ -1,0 +1,35 @@
+{% if scoreboard %}
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">名次</th>
+                    <th scope="col">牌手 1</th>
+                    <th scope="col">牌手 2</th>
+                    {% for board in scoreboard.boards %}<th scope="col">第 {{ board }} 副</th>{% endfor %}
+                    <th scope="col">总分</th>
+                    <th scope="col">百分比</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in scoreboard.rows %}
+                    <tr>
+                        <th scope="row">{{ forloop.counter }}</th>
+                        <td>{{ row.p1.name }}</td>
+                        <td>{{ row.p2.name }}</td>
+                        {% for cell in row.cells %}<td>{% if cell is None %}—{% else %}{{ cell }}{% endif %}</td>{% endfor %}
+                        <td class="fw-semibold">{{ row.total }}</td>
+                        <td>
+                            {% if row.percentage is None %}
+                                —
+                            {% else %}
+                                {{ row.percentage|floatformat:1 }}%
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="page-sub mb-0">总分是把每副的原始分直接相加；百分比是复式比赛分（只有一桌时每副都是 50%）。</p>
+{% endif %}

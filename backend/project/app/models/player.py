@@ -566,7 +566,6 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
     def currently_seated(self) -> bool:
         return self.current_hand is not None
 
-    # This is intended for the front-end to display, or hide, the #hint-button.
     def is_my_turn_to_interact(self) -> bool:
         if not self.currently_seated or self.current_hand is None:
             return False

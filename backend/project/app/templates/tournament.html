@@ -111,6 +111,9 @@
     {% if tournament.status_str == "Complete" %}
         <section class="panel">
             <div class="panel-title">成绩</div>
+            {% if scoreboard %}
+                {% include "final-standings-partial.html" %}
+            {% endif %}
             {% ifexists matchpoint_score_table %}
                 {% include "matchpoint-table-partial.html#matchpoint-table-partial" %}
             {% endifexists %}

@@ -705,6 +705,11 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
     # 打完的牌才做双明手复盘：正在打的牌算出来会泄露“还能拿几墩”。
     # 键总是存在（django-fastdev 会对缺键报错）。
     context["dd_table"] = app.dds.analyse_board(hand.board) if hand.is_complete else None
+    context["scoreboard"] = (
+        hand.board.tournament.final_scoreboard()
+        if hand.is_complete and hand.board.tournament.is_complete
+        else None
+    )
 
     # Keys the shared header/banner templates read, needed on both branches.
     context |= {
