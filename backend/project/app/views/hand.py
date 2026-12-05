@@ -686,6 +686,70 @@ def hand_leave_view(request: HttpRequest, pk: PK) -> HttpResponse:
     return redirect("app:player", pk=player.pk)
 
 
+@require_http_methods(["POST"])
+@login_required
+def hand_seats_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """裁判改座位，或者让电脑替某一个座位把这一副打完。
+
+    两种 POST：
+
+    * `action=bot`、`seat=North`、`playing=1|0` —— 这个座位由电脑代打 / 还给本人；
+    * 否则按 `seat_North`、`seat_East`… 里选的选手重排座位（只能在桌上这四个人之间
+      换，而且不能把搭档拆开，见 `Hand.reseat`）。
+    """
+    hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    director = _player_of(request)
+    if director is None or not director.is_director:
+        return Forbid("只有裁判能调整座位。")
+
+    tournament = hand.board.tournament
+    action = request.POST.get("action", "reseat")
+
+    try:
+        if action == "bot":
+            seat = (request.POST.get("seat") or "").strip()
+            playing = request.POST.get("playing") == "1"
+            player = hand.set_bot_playing(seat=seat, playing=playing)
+            detail = (
+                f"{SEAT_LABELS.get(seat, seat)} {player.name}："
+                + ("电脑代打" if playing else "还给本人")
+            )
+            kind = app.models.DirectorAction.KIND_BOT_SEAT
+            message = (
+                f"{SEAT_LABELS.get(seat, seat)}位改成电脑代打。"
+                if playing
+                else f"{SEAT_LABELS.get(seat, seat)}位还给 {player.name} 本人。"
+            )
+        else:
+            seated = {p.pk: p for p in hand.players()}
+            arrangement: dict[str, app.models.Player] = {}
+            for name in attribute_names:
+                raw = (request.POST.get(f"seat_{name}") or "").strip()
+                if not raw.isdigit() or int(raw) not in seated:
+                    raise app.models.HandError("四个座位都得从这桌上的人里选。")
+                arrangement[name] = seated[int(raw)]
+
+            hand.reseat(arrangement)
+            detail = "、".join(f"{SEAT_LABELS[n]}={arrangement[n].name}" for n in attribute_names)
+            kind = app.models.DirectorAction.KIND_RESEAT
+            message = "座位已调整：" + detail
+    except app.models.HandError as e:
+        django_web_messages.error(request, str(e))
+        return redirect("app:hand-dispatch", pk=hand.pk)
+
+    app.models.record_director_action(
+        actor=director,
+        kind=kind,
+        tournament=tournament,
+        hand=hand,
+        detail=detail[:200],
+    )
+    django_web_messages.success(request, message)
+    # 换完座位、或者刚把某个座位交给电脑，可能立刻就该谁动 —— 别等下一秒的时钟。
+    _kick_bots(hand)
+    return redirect("app:hand-dispatch", pk=hand.pk)
+
+
 def _next_hand_url(hand: app.models.Hand, viewer: app.models.Player | None) -> str | None:
     """Where to go after this finished board: the next one the viewer is in.
 
@@ -760,9 +824,14 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
 
     # The table layout in reveal-table.html is shared with the interactive page, so it
     # needs the same seat geometry.  With no viewer, South is at the bottom.
+    viewer = _player_of(request)
     context["seat_positions"] = seat_positions_for(None)
     context["can_direct"] = bool(getattr(getattr(request, "user", None), "is_staff", False)) or (
-        (viewer := _player_of(request)) is not None and viewer.is_director
+        viewer is not None and viewer.is_director
+    )
+    # 改座位是真有副作用的操作，只给裁判本人（staff 只是能看牌）。
+    context |= _seat_panel_context(
+        hand=hand, may_seat=viewer is not None and viewer.is_director
     )
 
     return TemplateResponse(
@@ -770,6 +839,33 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
         "read-only_hand.html",
         context=context,
     )
+
+
+SEAT_LABELS = {"North": "北", "East": "东", "South": "南", "West": "西"}
+
+
+def _seat_panel_context(*, hand: app.models.Hand, may_seat: bool) -> dict[str, Any]:
+    """The director's "改座位 / 电脑代打" panel.
+
+    django-fastdev blows up on a missing template variable, so every key is here even
+    when the panel is hidden.
+    """
+    rows = [
+        {
+            "seat": name,
+            "label": SEAT_LABELS[name],
+            "player": getattr(hand, name),
+            "bot_playing": bool(getattr(hand, name).effective_allow_bot_to_play_for_me),
+        }
+        for name in attribute_names
+    ]
+    return {
+        "seat_panel": {
+            "visible": may_seat and not (hand.is_complete or hand.is_abandoned),
+            "rows": rows,
+            "players": [row["player"] for row in rows],
+        }
+    }
 
 
 def _hand_result_context(
