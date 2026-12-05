@@ -63,7 +63,7 @@
     <section class="panel">
         <div class="panel-title">
             牌桌
-            <span class="room-count">{{ occupied }} / {{ capacity }} 人 · {{ boards_per_round }} 副牌</span>
+            <span class="room-count">{{ occupied }} / {{ capacity }} 人 · {{ boards_per_round }} 副牌（第 {{ first_board_number }}–{{ last_board_number }} 副）</span>
         </div>
         <div class="room-table">
             <div class="room-table-felt">
@@ -122,10 +122,27 @@
                               class="m-0">
                             {% csrf_token %}
                             <input type="hidden" name="boards" value="{{ choice }}" />
+                            <input type="hidden" name="first_board" value="{{ first_board_number }}" />
                             <button class="btn btn-sm {% if choice == boards_per_round %}btn-primary{% else %}btn-outline-secondary{% endif %}"
                                     type="submit">{{ choice }} 副</button>
                         </form>
                     {% endfor %}
+                    <form method="post"
+                          action="{% url 'app:room-boards' code=code %}"
+                          class="m-0 d-flex align-items-center gap-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="boards" value="{{ boards_per_round }}" />
+                        <label class="room-boards-label" for="room-first-board">起始牌副</label>
+                        <input class="form-control form-control-sm"
+                               id="room-first-board"
+                               name="first_board"
+                               type="number"
+                               min="1"
+                               max="100"
+                               value="{{ first_board_number }}"
+                               style="width: 5.5rem" />
+                        <button class="btn btn-sm btn-outline-secondary" type="submit">应用</button>
+                    </form>
                 </div>
             {% else %}
                 <p class="page-sub mt-2 mb-0">这桌打 {{ boards_per_round }} 副牌，副数由房主决定。</p>

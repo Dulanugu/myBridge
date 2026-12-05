@@ -305,6 +305,11 @@ class Tournament(models.Model):
 
     boards_per_round_per_table = models.PositiveSmallIntegerField(default=3)
 
+    first_board_number = models.PositiveSmallIntegerField(
+        default=1,
+        db_comment="The number of the first board dealt in this event; boards run first..first+N-1",
+    )
+
     completed_at = models.DateTimeField(null=True, blank=True)
 
     room_owner = models.ForeignKey(
@@ -328,6 +333,21 @@ class Tournament(models.Model):
     )
 
     display_number = models.SmallIntegerField(unique=True)
+
+    name = models.CharField(
+        max_length=80,
+        blank=True,
+        db_comment="Optional event name, e.g. 周三晚双人赛; falls back to 第 N 场",
+    )
+
+    created_by = models.ForeignKey(
+        "Player",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tournaments_i_created",
+        db_comment="Who created this public tournament; may delete it while it has no hands",
+    )
 
     signup_deadline = models.DateTimeField()
     play_completion_deadline = models.DateTimeField(
@@ -784,6 +804,8 @@ class Tournament(models.Model):
         return app.zh.tournament_status(self.status_str())
 
     def short_string(self) -> str:
+        if self.name:
+            return self.name
         return f"第{self.display_number}场"
 
     def sign_up_player_and_partner(self, player: Player) -> None:

@@ -431,7 +431,21 @@ def _four_hands_context_for_hand(
             hand.players_by_direction_letter[hand.dummy.seat.value] == as_viewed_by
         )
 
-    if xscript.auction.found_contract and not as_viewed_by_is_dummy:
+    # The extra "here is dummy, you play it" panel is for the declarer only.  Dummy
+    # itself is face-up on the table for everybody, so defenders and spectators get
+    # it there; duplicating it into their own hand area made it look like they were
+    # expected to play those cards.
+    declarer = hand.model_declarer
+    viewer_is_declarer = (
+        as_viewed_by is not None
+        and declarer is not None
+        and declarer.pk == as_viewed_by.pk
+    )
+    if (
+        xscript.auction.found_contract
+        and not as_viewed_by_is_dummy
+        and viewer_is_declarer
+    ):
         cards_by_direction_display["dummy_hand"] = cards_by_direction_display[
             xscript.auction.dummy.seat.name
         ]

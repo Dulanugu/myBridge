@@ -49,6 +49,7 @@ from .views.tournament import (
     director_pause_view,
     director_resume_view,
     new_tournament_view,
+    tournament_delete_view,
     tournament_list_view,
     tournament_signup_view,
     tournament_state_view,
@@ -138,6 +139,7 @@ urlpatterns = [
     path("tournament/<int:pk>/", tournament_view, name="tournament"),
     path("tournament/signup/<int:pk>/", tournament_signup_view, name="tournament-signup"),
     path("tournament/<int:pk>/state/", tournament_state_view, name="tournament-state"),
+    path("tournament/<int:pk>/delete/", tournament_delete_view, name="tournament-delete"),
     path("tournament/new/", new_tournament_view, name="new-tournament"),
     path(
         "tournament/void-signup-deadline/<int:pk>",

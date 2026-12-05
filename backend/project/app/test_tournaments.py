@@ -8,7 +8,8 @@ import pytest
 import time_machine
 from django.contrib import auth
 from django.http.response import HttpResponseForbidden
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
+from django.urls import reverse
 from django.utils.timezone import now
 
 import app.models.board
@@ -694,3 +695,59 @@ def test_no_boards_vanishes_after_play_deadline(fresh_tournament: Tournament) ->
     ):
         fresh_tournament.maybe_complete()
         assert fresh_tournament.pk is None
+
+
+@pytest.mark.django_db
+def test_creating_a_tournament_does_not_sign_you_up(fresh_tournament: Tournament) -> None:
+    player = Player.objects.filter(synthetic=False).exclude(user=None).first()
+    assert player is not None
+    client = Client()
+    client.force_login(player.user)
+
+    response = client.post(
+        reverse("app:new-tournament"),
+        {"name": "周二夜场", "boards": "6", "first_board": "9", "deadline_minutes": "60"},
+    )
+    assert response.status_code == 302
+
+    tournament = Tournament.objects.get(name="周二夜场")
+    assert tournament.boards_per_round_per_table == 6
+    assert tournament.first_board_number == 9
+    assert not TournamentSignup.objects.filter(tournament=tournament, player=player).exists()
+
+
+@pytest.mark.django_db
+def test_the_creator_may_delete_a_tournament_with_no_hands(fresh_tournament: Tournament) -> None:
+    player = Player.objects.filter(synthetic=False).exclude(user=None).first()
+    assert player is not None
+    client = Client()
+    client.force_login(player.user)
+    client.post(
+        reverse("app:new-tournament"),
+        {"name": "要删掉的比赛", "boards": "4", "first_board": "1", "deadline_minutes": "60"},
+    )
+    tournament = Tournament.objects.get(name="要删掉的比赛")
+
+    response = client.post(reverse("app:tournament-delete", kwargs={"pk": tournament.pk}))
+    assert response.status_code == 302
+    assert not Tournament.objects.filter(pk=tournament.pk).exists()
+
+
+@pytest.mark.django_db
+def test_a_stranger_may_not_delete_someone_elses_tournament(fresh_tournament: Tournament) -> None:
+    players = list(Player.objects.filter(synthetic=False).exclude(user=None)[:2])
+    assert len(players) == 2
+    owner, stranger = players
+
+    client = Client()
+    client.force_login(owner.user)
+    client.post(
+        reverse("app:new-tournament"),
+        {"name": "别人的比赛", "boards": "4", "first_board": "1", "deadline_minutes": "60"},
+    )
+    tournament = Tournament.objects.get(name="别人的比赛")
+
+    client.force_login(stranger.user)
+    response = client.post(reverse("app:tournament-delete", kwargs={"pk": tournament.pk}))
+    assert response.status_code == 403
+    assert Tournament.objects.filter(pk=tournament.pk).exists()

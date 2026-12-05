@@ -53,6 +53,13 @@ def _sit_bot(player: Player, room: Tournament, seat: str) -> int:
         reverse("app:room-bot", kwargs={"code": room.join_code, "seat": seat})
     ).status_code
 
+def _set_boards(player: Player, room: Tournament, *, boards: int, first_board: int) -> int:
+    return _client_for(player).post(
+        reverse("app:room-boards", kwargs={"code": room.join_code}),
+        {"boards": boards, "first_board": first_board},
+    ).status_code
+
+
 def _seats(room: Tournament) -> dict[str, str | None]:
     return {
         row.seat: row.player.name if row.player is not None else None
@@ -488,3 +495,22 @@ def test_bots_keep_playing_after_a_board_finishes() -> None:
     app.practice.advance_bots_for_tournament(room)
 
     assert nxt.calls.exists(), "the bot on turn in the new board never acted"
+
+
+@pytest.mark.django_db
+def test_again_keeps_the_board_settings() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    for seat in ("E", "S", "W"):
+        assert _sit_bot(alice, room, seat) == 302
+    assert _set_boards(alice, room, boards=4, first_board=5) == 302
+    assert _start(room, alice) == 302
+    _play_out_room(room)
+    room.refresh_from_db()
+    assert room.is_complete
+
+    code = room.join_code
+    assert _client_for(alice).post(reverse("app:room-again", kwargs={"code": code})).status_code == 302
+    promoted = Tournament.objects.get(join_code=code)
+    assert promoted.boards_per_round_per_table == 4
+    assert promoted.first_board_number == 5

@@ -162,7 +162,10 @@ class Movement:
 
         for group_index, display_numbers in enumerate(
             more_itertools.chunked(
-                range(1, boards_per_round_per_table * num_tables + 1),
+                range(
+                    tournament.first_board_number,
+                    tournament.first_board_number + boards_per_round_per_table * num_tables,
+                ),
                 boards_per_round_per_table,
             )
         ):

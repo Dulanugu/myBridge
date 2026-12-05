@@ -326,6 +326,10 @@ def room_view(request, code: str) -> HttpResponse:
         ),
         "missing_players": max(0, ROOM_CAPACITY_PLAYERS - occupied),
         "boards_per_round": tournament.boards_per_round_per_table,
+        "first_board_number": tournament.first_board_number,
+        "last_board_number": tournament.first_board_number
+        + tournament.boards_per_round_per_table
+        - 1,
         "room_owner": _owner_of(tournament),
         "is_owner": viewer is not None
         and _owner_of(tournament) is not None
@@ -469,8 +473,22 @@ def room_boards_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
         django_web_messages.warning(request, "副数只能是 4、8、12 或 16。")
         return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
+    first_board = tournament.first_board_number
+    raw_first = (request.POST.get("first_board") or "").strip()
+    if raw_first:
+        try:
+            first_board = int(raw_first)
+        except ValueError:
+            first_board = 0
+        if not (1 <= first_board <= 100):
+            django_web_messages.warning(request, "起始牌副要在 1 到 100 之间。")
+            return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
+
     tournament.boards_per_round_per_table = boards
-    tournament.save(update_fields=["boards_per_round_per_table"])
+    tournament.first_board_number = first_board
+    tournament.save(
+        update_fields=["boards_per_round_per_table", "first_board_number"]
+    )
     # The movement caches the board layout; it has to be rebuilt with the new count.
     from django.core.cache import cache
 
@@ -575,7 +593,11 @@ def room_again_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
         with transaction.atomic():
             tournament.join_code = None
             tournament.save(update_fields=["join_code"])
-            new_room = app.models.Tournament.objects.create_private_room(join_code=code)
+            new_room = app.models.Tournament.objects.create_private_room(
+                join_code=code,
+                boards_per_round_per_table=tournament.boards_per_round_per_table,
+                first_board_number=tournament.first_board_number,
+            )
             _ensure_seat_rows(new_room)
             for seat, occupant in seats.items():
                 _claim_seat(new_room, occupant, seat)

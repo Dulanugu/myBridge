@@ -601,3 +601,39 @@ def test_a_stale_cached_transcript_is_rebuilt_before_the_next_write(usual_setup:
     fresh = Hand.objects.get(pk=hand.pk)
     fresh.add_call(call=libPass)
     assert len(fresh.get_xscript().auction.player_calls) == 2
+
+
+def test_only_the_declarer_gets_the_dummy_hand_panel(usual_setup: Hand) -> None:
+    """Dummy is face-up for everybody, but only the declarer plays those cards.
+
+    A defender used to get a second copy of dummy's hand in their own hand area,
+    labelled "由你代打", which made it look like they were expected to play it.
+    """
+    h = usual_setup
+    set_auction_to(libBid(level=1, denomination=libSuit.CLUBS), h)
+
+    declarer = h.declarer
+    assert declarer is not None
+    leader_seat = declarer.seat.lho()
+    leader = h.players_by_direction_letter[leader_seat.value]
+    legal = h.get_xscript().legal_cards(
+        some_cards=h.get_xscript().dealt_cards_by_seat[leader_seat]
+    )
+    h.add_play_from_model_player(player=leader, card=legal[0])
+    assert h.get_xscript().num_plays == 1, "the opening lead should expose dummy"
+
+    declarer_player = h.players_by_direction_letter[declarer.seat.value]
+    assert h.dummy is not None
+    dummy_player = h.players_by_direction_letter[h.dummy.seat.value]
+    defender = next(
+        p
+        for p in h.players()
+        if p not in (declarer_player, dummy_player, leader)
+    )
+
+    declarer_html = _render_hand_page_for(declarer_player, h)
+    assert "由你代打" in declarer_html
+
+    defender_html = _render_hand_page_for(defender, h)
+    assert "由你代打" not in defender_html
+    assert 'class="dummy-hand"' not in defender_html
