@@ -59,6 +59,12 @@ class PlayError(Exception):
     pass
 
 
+# How long a hand has to sit untouched before we decide the table is empty.  Every
+# call and every play stamps `Hand.last_action_time`, so this only fires on hands where
+# nobody is doing anything -- not on somebody who is merely slow to think.
+STALE_HAND_AFTER = datetime.timedelta(minutes=30)
+
+
 class TournamentIsOver(HandError):
     pass
 
@@ -486,6 +492,23 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
     @admin.display
     def is_abandoned(self) -> bool:
         return self.abandoned_because is not None
+
+    @property
+    @admin.display
+    def is_stale(self) -> bool:
+        """Has this hand stopped happening?
+
+        Nothing in the game closes a browser tab.  Somebody who walks away mid-hand
+        leaves `Player.current_hand` pointing here forever, and `currently_seated`
+        (which is exactly "current_hand is not None") then refuses to sign them up for
+        anything, including tournaments they are demonstrably not playing.  A hand
+        nobody has touched for half an hour is the closest thing to proof that the
+        table is empty, so treat it as abandoned and let the seat go.
+        """
+        if self.is_complete or self.is_abandoned:
+            return False
+
+        return (timezone.now() - self.last_action_time) > STALE_HAND_AFTER
 
     def send_HTML_to_player(self, *, player: Player, data: dict[str, Any]) -> None:
         send_timestamped_event(

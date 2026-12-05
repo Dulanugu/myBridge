@@ -95,6 +95,58 @@ def _do_signup_expired_stuff(tour: "Tournament") -> None:
 WAKE_AT_LEAST_EVERY = datetime.timedelta(seconds=30)
 
 
+def abandon_stale_hands(*, now: datetime.datetime | None = None) -> int:
+    """Get everybody up from hands nobody has touched in a while.
+
+    Returns how many hands were abandoned.  Called by the tournament clock, so a table
+    that was empty all along frees its seats on its own instead of waiting for one of
+    the four players to come back and click 「离开牌桌」 -- which is the one thing
+    somebody who closed their browser is never going to do.
+
+    Abandoning goes through `Player.abandon_my_hand`, the same door the button uses, so
+    the round bookkeeping and the "boards this table will not play" credit come out
+    identical.
+    """
+    from .hand import STALE_HAND_AFTER
+    from .hand import attribute_names as hand_attribute_names
+
+    now = now or timezone.now()
+    cutoff = now - STALE_HAND_AFTER
+
+    abandoned = 0
+    stale = list(
+        app.models.Hand.objects.filter(
+            is_complete=False,
+            abandoned_because__isnull=True,
+            last_action_time__lt=cutoff,
+        ).select_related("board", "board__tournament", *hand_attribute_names)
+    )
+    for hand in stale:
+        seats = [getattr(hand, direction) for direction in hand_attribute_names]
+        starter = next((p for p in seats if p is not None), None)
+        if starter is None:
+            continue
+
+        tournament = hand.board.tournament
+        is_practice = hand.board.group == app.models.common.PRACTICE_BOARD_GROUP
+        logger.info("%s: 长时间无人出牌，自动离桌（%s）", hand, starter)
+        starter.abandon_my_hand(
+            reason="长时间无人出牌，自动离桌",
+            # A practice round has no movement, and advancing one would invent a round
+            # nobody is going to play.
+            advance_round=not is_practice,
+        )
+        abandoned += 1
+
+        if not is_practice:
+            # If that was the last unsettled hand the tournament is over, and completing
+            # it is what finally drops the signups and any remaining seats.
+            tournament.refresh_from_db()
+            tournament.maybe_complete()
+
+    return abandoned
+
+
 def advance_expired_tournaments() -> datetime.datetime:
     """Apply every tournament deadline that has passed; return when to look again.
 
@@ -114,6 +166,10 @@ def advance_expired_tournaments() -> datetime.datetime:
             _finish_play(tour)
         elif tour.signup_deadline_has_passed():
             _start_play(tour)
+
+    # Before deciding when to look again: a hand nobody has touched for half an hour
+    # holds four seats, and those seats block signups for unrelated tournaments.
+    abandon_stale_hands()
 
     return _next_deadline_after(timezone.now())
 
@@ -852,13 +908,28 @@ class Tournament(models.Model):
 
     def sign_up_player_and_partner(self, player: Player) -> None:
         if self.status() is not OpenForSignup:
-            msg = f"Tournament #{self.display_number} is {self.status_str()}, not open for signup; the signup deadline was {self.signup_deadline}"
+            msg = (
+                f"第{self.display_number}场现在不能报名了（{self.status_display}），"
+                f"报名截止时间是 {self.signup_deadline}"
+            )
             raise NotOpenForSignupError(msg)
+
+        for p in (player, player.partner):
+            if p is not None and (hand := p.current_hand) is not None and hand.is_stale:
+                # Nobody closes a browser tab for us: a half-played hand that stopped
+                # half an hour ago still holds its four seats, and `currently_seated`
+                # would otherwise block this signup that has nothing to do with it.
+                logger.info("%s: 清掉很长时间没人动的 %s，好让 %s 能报名", self, hand, p)
+                p.abandon_my_hand(reason="长时间无人出牌，报名时自动离桌", advance_round=True)
+                p.refresh_from_db()
+
         if player.partner is None:
-            raise PlayerNeedsPartnerError(f"{player.name} has no partner")
+            raise PlayerNeedsPartnerError(f"{player.name} 还没有搭档")
         if any(p.currently_seated for p in (player, player.partner)):
+            busy = player if player.currently_seated else player.partner
             raise PlayerNotSeatedError(
-                f"At least one of {(player.name, player.partner.name)} is currently seated"
+                f"{busy.name} 还在第{busy.current_hand.board.tournament.display_number}场里"
+                f"，先去那一局点「离开牌桌」再报名"
             )
 
         for p in (player, player.partner):
