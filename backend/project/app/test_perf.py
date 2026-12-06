@@ -62,10 +62,10 @@ def test_tournament_detail_view_doesnt_do_a_shitton_of_queries(
     assert p is not None
     request.user = p.user
 
-    # 18, not 13: live standings (completed hands and director adjustments), the
+    # 19, not 13: live standings list every pair (with a boards-played count), the
     # signup pair count, the pre-dealt-board lookup that board creation does, and one
     # query for the "正在打" panel (which hands are live right now).
-    with django_assert_max_num_queries(18):
+    with django_assert_max_num_queries(19):
         tournament_view(cast(AuthedHttpRequest, request), "1")
 
 

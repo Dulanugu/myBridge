@@ -225,25 +225,37 @@ def create_practice_hand(
 
 
 def advance_bots_for_tournament(tournament: app.models.Tournament) -> int:
-    """Advance every hand in this tournament that is waiting on a computer.
+    """Let the computers move in every unfinished hand of this tournament.
 
-    Every hand, not just the first one: with two tables, taking `.first()` means a
-    table whose turn belongs to a human blocks the other table forever.  Finishing a
-    board deals the next one at the table, so keep going until nobody moves any more.
+    A tournament has a hand at each table, and the human is only at one of them: the
+    other tables are all computers, and they need to play for the board to have a
+    result.  Every hand, not just the first one: with two tables, taking `.first()`
+    means a table whose turn belongs to a human blocks the other table forever.
+    Finishing a board also deals the next one, so repeat until nobody moves.
     """
-    moved_total = 0
-    for _ in range(16):
-        moved_this_pass = 0
-        hands = app.models.Hand.objects.filter(
-            board__tournament=tournament,
-            is_complete=False,
-            abandoned_because__isnull=True,
-        ).order_by("pk")
-        for hand in hands:
-            moved_this_pass += advance_bots(hand)
+    if tournament.play_completion_deadline_has_passed():
+        # The clock is about to abandon these hands; playing them would raise.
+        return 0
 
-        moved_total += moved_this_pass
-        if moved_this_pass == 0:
+    moved_total = 0
+    for _ in range(8):
+        hands = list(
+            app.models.Hand.objects.filter(
+                board__tournament=tournament,
+                is_complete=False,
+                abandoned_because__isnull=True,
+            ).order_by("pk")
+        )
+        if not hands:
+            break
+        moved = 0
+        for hand in hands:
+            hand.refresh_from_db()
+            if hand.is_complete or hand.is_abandoned:
+                continue
+            moved += advance_bots(hand)
+        moved_total += moved
+        if moved == 0:
             break
 
     return moved_total
