@@ -28,7 +28,9 @@ from django_filters.views import FilterView
 import app.bidding_notes
 import app.dds
 import app.kibitz
+import app.lifecycle
 import app.models
+import app.permissions
 import app.practice
 import app.readers
 import app.rendering
@@ -686,11 +688,11 @@ def hand_leave_view(request: HttpRequest, pk: PK) -> HttpResponse:
         return redirect("app:home")
 
     if tournament.is_private:
-        app.models.tournament.delete_room(tournament)
+        app.lifecycle.delete_room(tournament)
         django_web_messages.warning(request, "你离开了牌桌，这个房间已经结束并删除。")
         return redirect("app:home")
 
-    app.models.tournament.end_and_settle(
+    app.lifecycle.finish_tournament(
         tournament, reason=f"{player.name} 离开比赛，比赛结束"
     )
     django_web_messages.warning(request, "你离开了比赛，这场比赛已结束并按已打的牌结算。")
@@ -753,7 +755,7 @@ def hand_seats_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     """
     hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
     director = _player_of(request)
-    if director is None or not director.is_director:
+    if not app.permissions.is_director(director):
         return Forbid("只有裁判能调整座位。")
 
     tournament = hand.board.tournament

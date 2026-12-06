@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 from django.contrib import admin
 from django.core.cache import cache
-from django.db import IntegrityError, models, transaction
+from django.db import models, transaction
 from django.utils import timezone
 
 import app.models
@@ -59,10 +59,6 @@ class NoPairs(Exception):
 
 WAY_DISTANT_PLAY_COMPLETION_DEADLINE = datetime.datetime.max.replace(tzinfo=datetime.UTC)
 
-# How long a tournament that cannot start yet waits before the clock looks again.
-# One pair is not a game, and no computer pair is invented to make one.
-WAITING_FOR_OPPONENTS = datetime.timedelta(minutes=10)
-
 # 房间邀请码。去掉了容易看错的 0/O、1/I，只有 32 个字符。
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 6
@@ -73,58 +69,6 @@ PRIVATE_ROOM_SIGNUP_WINDOW = datetime.timedelta(days=365)
 
 def new_room_code() -> str:
     return "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(ROOM_CODE_LENGTH))
-
-
-def _do_signup_expired_stuff(tour: "Tournament", *, advance_bots: bool = True) -> None:
-    """Turn a closed signup list into hands.
-
-    `advance_bots=False` is for a private room that wants to write its own chosen
-    seats into the fresh hands *before* any computer seat bids: a bid made from the
-    old seating would otherwise be re-attributed to whoever moves into that seat.
-    """
-    with transaction.atomic():
-        if tour.hands().exists():
-            logger.debug("'%s' looks like it has hands already; bailing", tour)
-            return
-
-        # It expired without any signups -- just nuke it
-        if not TournamentSignup.objects.filter(tournament=tour).exists():
-            logger.warning("'%s' has no signups; deleting it", tour)
-            tour.delete()
-            return
-
-        pairs = list(tour.signed_up_pairs())
-        if len(pairs) < 2 or len(pairs) % 2:
-            # Nobody invents computer pairs to fill an empty chair.  One pair, or an
-            # odd number of them, is not a game: wait for another pair rather than
-            # leave the tournament half-started with a phantom at the table.
-            tour.signup_deadline = timezone.now() + WAITING_FOR_OPPONENTS
-            tour.save(update_fields=["signup_deadline"])
-            logger.info("%s has %d pair(s); waiting for another pair", tour, len(pairs))
-            return
-
-        tour.create_hands_for_round(zb_round_number=0)
-        assert tour.hands().count() == tour.get_movement().num_rounds, (
-            f"Oy! {tour.hands().count()=} != {tour.get_movement().num_rounds=}"
-        )
-
-        if tour.play_completion_deadline == WAY_DISTANT_PLAY_COMPLETION_DEADLINE:
-            tour.play_completion_deadline = tour.compute_play_completion_deadline()
-            tour.save()
-
-    # The seat on turn in the first hand may be a computer, and there is no human
-    # action to trigger its move: without this the whole tournament sits there
-    # waiting for a bid that will never come.
-    # Only if a human is in the event.  An all-computer event needs nobody to wait
-    # on it (and tests create plenty of those); a human's event must not sit there
-    # while the seat on turn happens to be a computer.
-    if advance_bots and tour.players().filter(synthetic=False).exists():
-        import app.practice
-
-        try:
-            app.practice.advance_bots_for_tournament(tour)
-        except Exception:  # pragma: no cover - a bot bug must not kill the clock
-            logger.exception("bots failed to start playing %s", tour)
 
 
 # How long we're willing to sleep when no deadline is pending.  The ceiling is what
@@ -316,14 +260,21 @@ def advance_expired_tournaments() -> datetime.datetime:
     Running this twice, or in two processes at once, is safe: each transition is claimed
     in the database rather than checked in Python.
     """
+    from app import lifecycle
+
     for tour in Tournament.objects.incompletes().filter(
         signup_deadline__isnull=False, paused_at__isnull=True
     ):
         try:
             if tour.play_completion_deadline_has_passed():
-                _finish_play(tour)
+                deadline = tour.play_completion_deadline
+                lifecycle.finish_tournament(
+                    tour,
+                    reason=f"play completion deadline ({deadline.isoformat()}) has passed",
+                    completed_at=deadline,
+                )
             elif tour.signup_deadline_has_passed():
-                _start_play(tour)
+                lifecycle.start_play(tour)
         except Exception:
             # One broken event (a stale signup, a player parked at an old hand)
             # must not take the clock loop down for every other event.
@@ -340,75 +291,6 @@ def advance_expired_tournaments() -> datetime.datetime:
     release_idle_robot_pairs()
 
     return _next_deadline_after(timezone.now())
-
-
-def _finish_play(tour: Tournament) -> None:
-    """Abandon whatever is still in progress, and tell the tables about it."""
-    with transaction.atomic():
-        # The claim and the mutual exclusion are the same statement: this UPDATE holds
-        # the row until we commit, so a second clock blocks here, then matches zero rows
-        # and leaves.  No advisory lock required.
-        deadline = tour.play_completion_deadline
-        if not Tournament.objects.filter(pk=tour.pk, completed_at__isnull=True).update(
-            completed_at=deadline
-        ):
-            logger.debug("%s: another clock completed this one first", tour)
-            return
-
-        deadline_str = deadline.isoformat()
-        # Each hand's play-completion-deadline TABLE event now comes from
-        # app.broadcast.broadcast_after_hand_change, driven by the abandoned_because
-        # UPDATE these abandonments produce (see docs/README.listen-notify.md).
-        tour.abandon_all_hands(reason=f"play completion deadline ({deadline_str}) has passed")
-
-        # A finished tournament's signups are dead weight; drop them here too, the
-        # way Tournament.save does on the normal (all-hands-played) completion path.
-        # Otherwise a player is left signed up for a completed tournament
-        # (TournamentSignup.player is OneToOne), which blocks their next signup.
-        TournamentSignup.objects.filter(tournament=tour).delete()
-
-
-def _start_play(tour: Tournament) -> None:
-    """Turn a closed signup list into hands."""
-    # No column to claim here: play_completion_deadline can't be computed until the
-    # movement exists, which needs the hands.  So we let the database refuse the
-    # duplicate -- Hand is unique on (board, table_display_number) -- and because
-    # _do_signup_expired_stuff is one transaction, the loser's work rolls back.
-    try:
-        _do_signup_expired_stuff(tour)
-    except IntegrityError:
-        logger.info("%s: another clock created these hands first", tour)
-
-
-def end_and_settle(tour: "Tournament", *, reason: str) -> None:
-    """End the event now and settle it on the boards already played.
-
-    The competition row and its played boards stay: a match keeps its record.  Hands
-    still in flight are abandoned, seats are released, and `completed_at` is stamped so
-    the final standings cover exactly what was played.
-    """
-    with transaction.atomic():
-        if not Tournament.objects.filter(pk=tour.pk, completed_at__isnull=True).update(
-            completed_at=timezone.now()
-        ):
-            return
-
-        tour.abandon_all_hands(reason=reason)
-        # Same as the deadline path: a completed event's signups are dead weight, and
-        # they would otherwise block those players' next signup (player is OneToOne).
-        TournamentSignup.objects.filter(tournament=tour).delete()
-
-
-def delete_room(tour: "Tournament") -> None:
-    """Delete a private room and everything in it, without taking accounts with it.
-
-    `Player.current_hand` cascades when a Hand is deleted, so everyone is lifted out
-    of the room's hands before the rows go.
-    """
-    with transaction.atomic():
-        tour.abandon_all_hands(reason="房间结束")
-        TournamentSignup.objects.filter(tournament=tour).delete()
-        tour.delete()
 
 
 def _next_deadline_after(now: datetime.datetime) -> datetime.datetime:

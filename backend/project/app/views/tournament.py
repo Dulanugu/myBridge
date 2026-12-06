@@ -22,11 +22,13 @@ from django.utils.safestring import SafeString
 from django.views.decorators.http import require_http_methods
 
 import app.director_laws
+import app.lifecycle
 import app.live_tables
 import app.models
 import app.models.board
 import app.models.official
 import app.models.tournament
+import app.permissions
 import app.rendering
 from app.utils.movements import Movement, _group_letter
 from app.views import Forbid
@@ -281,18 +283,11 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "signup_table_count": (len(signed_up_pairs) + 1) // 2,
         "can_start": False,
         "start_hint": "",
-        "can_direct": viewer is not None and viewer.is_director,
+        "can_direct": app.permissions.is_director(viewer),
         "live_hands": app.live_tables.live_hand_rows(t, viewer),
         "scoreboard": t.final_scoreboard() if t.is_complete else None,
         "can_delete": not t.is_private
-        and (
-            bool(getattr(request.user, "is_staff", False))
-            or (
-                viewer is not None
-                and (viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk))
-                and not t.hands().exists()
-            )
-        ),
+        and app.permissions.may_delete_tournament(t, request.user, viewer),
         "is_paused": t.is_paused,
         "movement_error": "",
     }
@@ -412,8 +407,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
             context["missing_matchpoint_explanation"] = msg
 
     if (
-        viewer is not None
-        and not viewer.is_director
+        app.permissions.may_play(viewer)
         and viewer.partner is not None
         and not viewer.currently_seated
     ):
@@ -433,7 +427,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
     if t.status() is app.models.tournament.OpenForSignup:
         if viewer is None:
             context["signup_hint"] = "登录后才能报名参赛。"
-        elif viewer.is_director:
+        elif not app.permissions.may_play(viewer):
             context["signup_hint"] = "裁判不参加比赛；想上场请让管理员把你变回普通用户。"
         elif viewer.partner is None:
             context["signup_hint"] = format_html(
@@ -449,9 +443,7 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
     # The director starts the event, and only when there is a game to start.  No
     # computer pair is invented to fill an empty chair, so one pair alone cannot
     # begin; the button is there, disabled, with the reason next to it.
-    can_manage_start = viewer is not None and (
-        viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk)
-    )
+    can_manage_start = app.permissions.may_start_tournament(t, viewer)
     if can_manage_start and t.status() is app.models.tournament.OpenForSignup:
         pair_count = len(signed_up_pairs)
         context["can_start"] = pair_count >= 2 and pair_count % 2 == 0
@@ -688,17 +680,8 @@ def tournament_delete_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     if t.is_private:
         return Forbid("私人房间请用房间页的退出/结束，不是这里删。")
 
-    is_admin = bool(getattr(request.user, "is_staff", False))
-    if not (
-        is_admin
-        or (
-            viewer is not None
-            and (
-                viewer.is_director
-                or (t.created_by_id is not None and t.created_by_id == viewer.pk)
-            )
-        )
-    ):
+    is_admin = app.permissions.is_admin(request.user)
+    if not (is_admin or app.permissions.may_start_tournament(t, viewer)):
         return Forbid("只有建这场比赛的人、裁判或管理员能删除它。")
 
     if t.hands().exists() and not is_admin:
@@ -726,7 +709,7 @@ def tournament_start_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
 
     viewer = request.user.player
     assert viewer is not None
-    if not (viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk)):
+    if not app.permissions.may_start_tournament(t, viewer):
         return Forbid("只有裁判或比赛创建者能开始比赛。")
 
     redirect_url = reverse("app:tournament", kwargs={"pk": pk})
@@ -744,7 +727,7 @@ def tournament_start_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
 
     t.signup_deadline = timezone.now()
     t.save(update_fields=["signup_deadline"])
-    app.models.tournament._do_signup_expired_stuff(t)
+    app.lifecycle.start_tournament(t)
 
     viewer.refresh_from_db()
     if viewer.current_hand is not None:
@@ -760,9 +743,7 @@ def tournament_start_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
 def _director_of(request: AuthedHttpRequest) -> app.models.Player | None:
     """The director behind this request, or None for anybody else."""
     player = getattr(request.user, "player", None)
-    if player is None or not player.is_director:
-        return None
-    return player
+    return player if app.permissions.is_director(player) else None
 
 
 def director_required(view_function):

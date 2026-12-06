@@ -196,6 +196,25 @@ The event name is a contract between Python and JavaScript that no type checker 
 
 ### Game Logic Organization
 
+#### Where logic belongs
+
+Four modules, each with one job.  When something does not fit, it probably belongs in
+one of these rather than in a view or a model:
+
+- **`app/permissions.py`** — *who may do what*: 管理员 (`User.is_staff`), 裁判
+  (`Player.is_director`) and 用户, plus the "may start/delete a tournament" rules.  Views
+  ask this module; they do not spell out `is_staff` / `is_director` themselves.
+- **`app/lifecycle.py`** — *tournament state transitions*: start it, finish/settle it,
+  delete a room.  Each transition is claimed in the database, so two callers cannot both
+  win.  Models do not know about these sequences.
+- **`app/readers.py`** — side-effect-free reads for views and templates.
+- **`app/views/`** — HTTP only: parse the request, authorize via `app.permissions`, call
+  `app.lifecycle` / models / readers, render.
+
+The model layer keeps the rules that guard its own data (a director cannot sign up, a
+hand cannot seat somebody who is already playing).  Deleting rows is governed by the FK
+directions described under **Deletion invariants** below.
+
 #### Core Models (`app/models/`)
 
 **`hand.py`** (~1000 lines) - Most complex model. Holds `Hand` plus the `Call` and
@@ -228,6 +247,21 @@ The event name is a contract between Python and JavaScript that no type checker 
 **`board.py`**
 - Pre-defined card deals
 - Dealer and vulnerability assignments
+
+#### Deletion invariants
+
+Rows come and go; accounts must not. Two rules keep that true:
+
+- `Player.current_hand` is `SET_NULL`, never `CASCADE`. A `Hand` is transient (rooms,
+  purges and admin deletes all remove them), while a `Player` is somebody's account.
+  Deleting a hand therefore clears the seat pointer and leaves the player alone.
+- The seat foreign keys on `Hand` (`North`, `East`, `South`, `West`) are `CASCADE` the
+  other way: deleting a `Player` deletes the hands they played. Never delete a player
+  as a way to tidy up a table -- retire them or leave them seated.
+
+Tests that pin this: `test_deleting_a_hand_clears_the_seat_instead_of_the_account`
+(`test_hand.py`), `test_an_admin_can_delete_a_tournament_with_hands`
+(`test_board_view.py`) and `test_leaving_the_table_deletes_the_room` (`test_rooms.py`).
 
 #### Bridge Library Integration
 The project imports a separate `bridge` library (from GitLab) for:

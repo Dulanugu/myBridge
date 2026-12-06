@@ -114,6 +114,7 @@ def test_an_admin_can_delete_a_tournament_with_hands(
     assert tournament.hands().exists()
 
     admin = _make_user("admin2", staff=True, password=everybodys_password)
+    player_pks = set(Player.objects.values_list("pk", flat=True))
     client = Client()
     client.force_login(admin.user)
 
@@ -122,6 +123,10 @@ def test_an_admin_can_delete_a_tournament_with_hands(
     )
     assert response.status_code == 302
     assert not Tournament.objects.filter(pk=tournament.pk).exists()
+
+    # Deleting the event takes its hands, but never the people who were at them.
+    assert set(Player.objects.values_list("pk", flat=True)) == player_pks
+    assert not Player.objects.filter(current_hand__isnull=False).exists()
 
 
 def test_deleting_a_pool_board_renumbers_the_rest(db: None, everybodys_password: str) -> None:

@@ -25,10 +25,12 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+import app.lifecycle
 import app.live_tables
 import app.models
 import app.models.board
 import app.models.tournament
+import app.permissions
 import app.practice
 from app.views import Forbid
 from app.views.misc import AuthedHttpRequest, logged_in_as_player_required
@@ -108,7 +110,7 @@ def _claim_seat(
     seat = seat.upper()
     if seat not in app.models.RoomSeat.SEATS:
         raise ValueError("没有这个座位。")
-    if player.is_director:
+    if not app.permissions.may_play(player):
         raise ValueError("裁判不能上桌打牌；想打牌请先在管理台变回普通用户。")
 
     _ensure_seat_rows(tournament)
@@ -186,7 +188,7 @@ def room_create_view(request: AuthedHttpRequest) -> HttpResponse:
     player = request.user.player
     assert player is not None
 
-    if player.is_director:
+    if not app.permissions.may_play(player):
         django_web_messages.warning(
             request, "裁判不能开房间打牌；先在管理台把变回普通用户再来。"
         )
@@ -223,7 +225,7 @@ def room_join_view(request: AuthedHttpRequest) -> HttpResponse:
     player = request.user.player
     assert player is not None
 
-    if player.is_director:
+    if not app.permissions.may_play(player):
         django_web_messages.warning(
             request, "裁判不能上桌打牌；想打牌请先在管理台变回普通用户。"
         )
@@ -596,7 +598,7 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
             # No bids yet: the chosen seats are applied below, and only then may the
             # computer seats answer.  Advancing first would leave calls that belong
             # to the movement's seating, which we are about to overwrite.
-            app.models.tournament._do_signup_expired_stuff(tournament, advance_bots=False)
+            app.lifecycle.start_tournament(tournament, advance_bots=False)
     except (
         app.models.tournament.TournamentSignupError,
         app.models.PartnerException,

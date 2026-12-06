@@ -154,7 +154,7 @@ def broadcast_after_hand_change(
     Driven by the app_hand UPDATE trigger. `changed` is the list of columns whose
     values actually changed, so an ordinary last_action_time save broadcasts
     nothing. Formerly inline in Hand.do_end_of_hand_stuff (the final score) and
-    Tournament._finish_play (the play-completion deadline).
+    app.lifecycle.finish_tournament (the play-completion deadline).
     """
     changed = changed or []
 

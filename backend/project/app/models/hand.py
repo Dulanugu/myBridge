@@ -273,6 +273,10 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
     # This field is redundant, in that we could compute it on-demand from the transcript.  But I suspect that is slow.
     is_complete = models.BooleanField(default=False)
 
+    # CASCADE points *from* the account to its hands: deleting a Player deletes the
+    # hands they played.  It must never be the other way round -- see
+    # Player.current_hand, which is SET_NULL so that deleting a hand (a tournament
+    # teardown, a purge, the admin site) leaves the person and their account alone.
     North = models.ForeignKey["Player"](
         "Player",
         on_delete=models.CASCADE,

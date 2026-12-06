@@ -189,7 +189,13 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
 
     # This is redundant -- it could be computed from the transcript -- but keeping it here saves time by in effect
     # caching it.
-    current_hand = models.ForeignKey("Hand", on_delete=models.CASCADE, null=True)
+    #
+    # SET_NULL, never CASCADE: a Hand is a transient row (rooms, purges, admin deletes
+    # and the tournament clock all remove them) while a Player is somebody's account.
+    # CASCADE here once meant that deleting a tournament deleted the people sitting at
+    # its tables.  Anything that removes a Hand must leave the account behind, with no
+    # seat.
+    current_hand = models.ForeignKey("Hand", on_delete=models.SET_NULL, null=True)
 
     # Also redundant.
     last_action = models.JSONField(

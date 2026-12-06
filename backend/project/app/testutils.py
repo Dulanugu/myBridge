@@ -9,7 +9,7 @@ import app.broadcast
 import app.models
 import bridge.contract
 import bridge.table
-from app.models.tournament import _do_signup_expired_stuff
+from app.lifecycle import start_tournament
 from app.models.utils import assert_type
 
 logger = logging.getLogger(__name__)
@@ -65,7 +65,7 @@ def create_a_tournament(
     t.signup_deadline = timezone.now() - datetime.timedelta(seconds=10)
     t.save()
 
-    _do_signup_expired_stuff(t)
+    start_tournament(t)
 
     # Expiry creates exactly one hand per table for the first round.
     num_tables = len(t.get_movement().table_settings_by_zb_table_number)

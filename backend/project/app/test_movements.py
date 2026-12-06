@@ -8,8 +8,8 @@ import tabulate
 import time_machine
 from django.contrib import auth
 
+from app.lifecycle import start_tournament
 from app.models import Hand, Player, Tournament
-from app.models.tournament import _do_signup_expired_stuff
 from app.utils.movements import BoardGroup, Movement, Pair, PlayersAndBoardsForOneRound
 
 from .testutils import play_out_hand
@@ -139,7 +139,7 @@ def test_pairs_and_boards_move(db: None, everybodys_password: str) -> None:
     with time_machine.travel(
         open_tournament.signup_deadline + datetime.timedelta(seconds=1), tick=False
     ):
-        _do_signup_expired_stuff(open_tournament)
+        start_tournament(open_tournament)
         assert open_tournament.hands().exists()
 
         num_completed_rounds, _ = open_tournament.rounds_played()
