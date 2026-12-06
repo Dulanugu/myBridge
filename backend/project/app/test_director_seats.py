@@ -6,7 +6,9 @@ from django.test import Client
 
 import app.models
 from app.practice import advance_bots
-from app.testutils import create_a_tournament
+from app.testutils import create_a_tournament, set_auction_to
+from bridge.card import Suit as libSuit
+from bridge.contract import Bid as libBid
 
 
 def _a_director(name: str = "seat_dir") -> app.models.Player:
@@ -115,6 +117,84 @@ def test_a_robot_seat_has_no_owner_to_hand_back_to() -> None:
 
     with pytest.raises(app.models.HandError, match="本来就是电脑"):
         hand.set_bot_playing(seat="North", playing=False)
+
+
+@pytest.mark.django_db
+def test_a_player_can_swap_places_with_their_partner() -> None:
+    """Choosing which of the two seats at your side of the table is yours."""
+    hand = _a_hand()
+    north = hand.North
+    partner = hand.South
+
+    assert hand.swap_with_partner(north) == "South"
+
+    hand.refresh_from_db()
+    assert hand.South == north
+    assert hand.North == partner
+    assert north.current_direction() == "South", "the seat is read off the hand"
+    assert partner.current_direction() == "North"
+
+
+@pytest.mark.django_db
+def test_swapping_seats_tells_every_page_at_the_table_to_reload(monkeypatch) -> None:
+    """Two of the four players now hold different cards; their pages must re-read."""
+    import app.models.hand
+
+    sent: list[dict[str, object]] = []
+    monkeypatch.setattr(app.models.hand, "send_event", lambda *a, **kw: sent.append(kw))
+
+    hand = _a_hand()
+    hand.swap_with_partner(hand.North)
+
+    reloads = [
+        event
+        for event in sent
+        if event["channel"] == f"table:html:{hand.pk}"
+        and isinstance(event["data"], dict)
+        and event["data"].get("reseated") is True
+    ]
+    assert reloads, "nobody was told to reload"
+
+
+def test_a_player_cannot_swap_once_the_play_has_started(usual_setup: app.models.Hand) -> None:
+    """Once the opening lead is down, dummy and declarer are set; swapping only confuses."""
+    hand = usual_setup
+    set_auction_to(libBid(level=1, denomination=libSuit.CLUBS), hand)
+
+    declarer = hand.declarer
+    assert declarer is not None
+    leader_seat = declarer.seat.lho()
+    leader = hand.players_by_direction_letter[leader_seat.value]
+    legal = hand.get_xscript().legal_cards(
+        some_cards=hand.get_xscript().dealt_cards_by_seat[leader_seat]
+    )
+    hand.add_play_from_model_player(player=leader, card=legal[0])
+    assert hand.get_xscript().num_plays == 1
+
+    with pytest.raises(app.models.HandError, match="开牌"):
+        hand.swap_with_partner(hand.North)
+
+
+@pytest.mark.django_db
+def test_the_hand_page_offers_the_swap_to_the_players_only() -> None:
+    hand = _a_hand()
+    client = Client()
+
+    client.force_login(hand.North.user)
+    body = client.get(f"/hand/{hand.pk}/").content.decode()
+    assert f"/hand/{hand.pk}/swap-seats/" in body
+
+    north_before = hand.North
+    response = client.post(f"/hand/{hand.pk}/swap-seats/")
+    assert response.status_code == 302
+    hand.refresh_from_db()
+    assert hand.South == north_before
+
+    # Somebody who is not at this table cannot use it.
+    outsider = auth_models.User.objects.create_user("swapper")
+    app.models.Player.objects.create(user=outsider)
+    client.force_login(outsider)
+    assert f"/hand/{hand.pk}/swap-seats/" not in client.get(f"/hand/{hand.pk}/").content.decode()
 
 
 @pytest.mark.django_db

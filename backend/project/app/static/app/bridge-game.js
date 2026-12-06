@@ -76,8 +76,9 @@ export function initTableEventStream(handEventSource) {
         }
 
         if ("contract_text" in data || "final_score" in data
-            || "play_completion_deadline" in data || "abandoned" in data) {
-            // Phase transition or game over - reload to show new state
+            || "play_completion_deadline" in data || "abandoned" in data
+            || "reseated" in data) {
+            // Phase transition, game over, or the seats changed - reload to show new state
             window.location.reload();
         }
     });

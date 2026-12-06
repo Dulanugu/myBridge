@@ -30,7 +30,7 @@ from app.rules import Player as libPlayer
 from app.rules import PlayError as libPlayError
 from app.rules import Table as libTable
 from app.sse_channels import SSEChannels
-from app.sse_events import SSEEventTypes, create_player_hand_event
+from app.sse_events import SSEEventTypes, create_player_hand_event, create_table_event
 
 from ..utils import movements
 from .common import PRACTICE_BOARD_GROUP, attribute_names
@@ -952,6 +952,42 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
             frozenset({seats["East"].pk, seats["West"].pk}),
         }
 
+    def seat_name_of(self, player: Player) -> str | None:
+        """Which seat (`"North"`…) is `player` at, or None if they are not here?"""
+        for name in self.direction_names:
+            if getattr(self, name).pk == player.pk:
+                return name
+        return None
+
+    PARTNER_SEAT_NAME = {
+        "North": "South",
+        "South": "North",
+        "East": "West",
+        "West": "East",
+    }
+
+    def swap_with_partner(self, player: Player) -> str:
+        """和搭档对调座位，返回换过去以后的座位名。
+
+        这一副**开牌之前**才允许：开牌之后再换，庄家、明手的身份跟着座位走，桌上
+        四个人都会糊涂。整对换边要对手同意，那是裁判的活（见 `reseat`）。
+        """
+        seat = self.seat_name_of(player)
+        if seat is None:
+            raise HandError("你不在这副牌里。")
+
+        if self.get_xscript().num_plays > 0:
+            raise HandError("已经开牌了，这一副不能再换座位。")
+
+        partner_seat = self.PARTNER_SEAT_NAME[seat]
+        arrangement = {name: getattr(self, name) for name in self.direction_names}
+        arrangement[seat], arrangement[partner_seat] = (
+            arrangement[partner_seat],
+            arrangement[seat],
+        )
+        self.reseat(arrangement)
+        return partner_seat
+
     def reseat(self, arrangement: dict[str, Player]) -> None:
         """把四个座位按 `arrangement`（座位名 -> 选手）重新摆一遍。
 
@@ -983,6 +1019,13 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
 
         # 牌谱里记着“哪个人坐在哪一家”，人换了它就过期了。
         cache.delete(self._cache_key())
+
+        # 四个人的页面都得重画：自己手里那 13 张牌换了人，座位牌子也换了。
+        send_timestamped_event(
+            channel=self.event_table_html_channel,
+            event_type=SSEEventTypes.TABLE,
+            data=create_table_event(reseated=True),
+        )
 
         logger.info(
             "%s: 裁判改座位 -> %s",

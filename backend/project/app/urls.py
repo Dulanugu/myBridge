@@ -25,6 +25,7 @@ from .views.hand import (
     hand_leave_view,
     hand_seats_view,
     hand_serialized_view,
+    hand_swap_seats_view,
     hand_xscript_updates_view,
     open_access_toggle_view,
 )
@@ -76,6 +77,7 @@ urlpatterns = [
     path("hand/<int:pk>/", hand_dispatch_view, name="hand-dispatch"),
     path("hand/<int:pk>/leave/", hand_leave_view, name="hand-leave"),
     path("hand/<int:pk>/director/seats/", hand_seats_view, name="hand-seats"),
+    path("hand/<int:pk>/swap-seats/", hand_swap_seats_view, name="hand-swap-seats"),
     path("hand/<int:pk>/claim/", hand_claim_view, name="hand-claim"),
     path("hand/<int:pk>/claim/respond/", hand_claim_respond_view, name="hand-claim-respond"),
     path("hand/<int:pk>/pbn/", hand_pbn_view, name="hand-pbn"),

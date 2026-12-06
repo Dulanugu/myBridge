@@ -687,6 +687,32 @@ def hand_leave_view(request: HttpRequest, pk: PK) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@logged_in_as_player_required()
+def hand_swap_seats_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """和搭档对调座位，就在这一副开牌之前。
+
+    整对换边（我们打东西、他们打南北）牵涉到对手，只有裁判能定，见
+    `hand_seats_view`。
+    """
+    hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    player = request.user.player
+    assert player is not None
+
+    try:
+        new_seat = hand.swap_with_partner(player)
+    except app.models.HandError as e:
+        django_web_messages.error(request, str(e))
+    else:
+        partner_seat = app.models.Hand.PARTNER_SEAT_NAME[new_seat]
+        django_web_messages.success(
+            request,
+            f"换好了：你现在坐{SEAT_LABELS[new_seat]}家，搭档坐{SEAT_LABELS[partner_seat]}家。",
+        )
+
+    return redirect("app:hand-dispatch", pk=hand.pk)
+
+
+@require_http_methods(["POST"])
 @login_required
 def hand_seats_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     """裁判改座位，或者让电脑替某一个座位把这一副打完。
@@ -1020,6 +1046,17 @@ def _interactive_view(request: AuthedHttpRequest, hand: app.models.Hand) -> Http
     context["seat_positions"] = seat_positions_for(
         getattr(viewers_seat, "name", None)
     )
+
+    # 「和搭档对调座位」：开牌之前才有意义，开了牌庄家和明手就定了，再换谁都糊涂。
+    context["can_swap_seats"] = False
+    context["swap_seat_label"] = ""
+    if as_viewed_by is not None and not (hand.is_complete or hand.is_abandoned):
+        viewers_seat_name = hand.seat_name_of(as_viewed_by)
+        if viewers_seat_name is not None and hand.get_xscript().num_plays == 0:
+            context["can_swap_seats"] = True
+            context["swap_seat_label"] = SEAT_LABELS[
+                app.models.Hand.PARTNER_SEAT_NAME[viewers_seat_name]
+            ]
 
     return TemplateResponse(request, "interactive_hand.html", context=context)
 
