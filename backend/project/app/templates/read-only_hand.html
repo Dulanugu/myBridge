@@ -98,13 +98,17 @@
     {# 需要地方，和右边那列叫牌记录并排是放不下的。 #}
     <section class="panel">
         <div class="panel-title">
-            牌桌{% if can_direct %}（裁判视角：四家明牌）{% endif %}
+            牌桌{% if viewer_is_director %}（裁判视角：四家明牌）{% elif can_direct %}（管理员视角：四家明牌）{% endif %}
         </div>
         {% include "reveal-table.html" %}
-        {% if can_direct %}
+        {% if viewer_is_director %}
             <p class="page-sub mt-2 mb-0">
                 想暂停、改分、看操作日志：
                 <a href="{% url 'app:director-dashboard' pk=hand.board.tournament.pk %}">打开裁判台</a>
+            </p>
+        {% elif viewer_is_admin %}
+            <p class="page-sub mt-2 mb-0">
+                你是管理员，能看四家牌；判罚要做的话，去<a href="{% url 'app:console' %}">管理台</a>给裁判账号，或者给自己一个选手账号再勾上裁判。
             </p>
         {% endif %}
     </section>
