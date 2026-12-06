@@ -8,278 +8,91 @@
 {% block content %}
     <h1>管理台</h1>
     <p class="text-body-secondary">
-        管理员看的是<strong>账号和机器人</strong>；比赛里的判罚（暂停、改分、看四家牌）是<strong>裁判</strong>的事，
-        在每场比赛自己的「裁判台」里。这里可以把裁判权限发给任何一个真人选手。
+        管理员只管一件事：把普通用户变成裁判，或者把裁判变回普通用户。
+        裁判在每场比赛自己的「裁判台」里暂停、改分、看四家牌、改座位。
     </p>
 
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3">
-            <div class="panel h-100">
-                <div class="panel-title">真人选手</div>
-                <div class="fs-3 fw-semibold">{{ counts.players }}</div>
-                <div class="small text-body-secondary">其中 {{ counts.seated }} 人坐在牌桌上</div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="panel h-100">
-                <div class="panel-title">裁判</div>
-                <div class="fs-3 fw-semibold">{{ counts.directors }}</div>
-                <div class="small text-body-secondary">管理员 {{ counts.admins }} 人</div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="panel h-100">
-                <div class="panel-title">机器人</div>
-                <div class="fs-3 fw-semibold">{{ counts.robots }}</div>
-                <div class="small text-body-secondary">
-                    空闲可复用 {{ counts.free_robots }} · 可删除 {{ counts.idle_robots }}
+    <div class="row g-4">
+        <div class="col-12 col-lg-6">
+            <section class="panel h-100">
+                <div class="panel-title">
+                    裁判
+                    <span class="room-count">{{ directors|length }} 人</span>
                 </div>
-            </div>
+                <p class="page-sub">这些账号能进比赛的裁判台。</p>
+                {% if directors %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th scope="col">名字</th>
+                                    <th scope="col">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in directors %}
+                                    <tr>
+                                        <td>
+                                            <a href="{% url 'app:player' row.pk %}">{{ row.name }}</a>
+                                        </td>
+                                        <td>
+                                            <form method="post"
+                                                  action="{% url 'app:console-toggle-director' pk=row.pk %}"
+                                                  class="m-0">
+                                                {% csrf_token %}
+                                                <button class="btn btn-xs btn-outline-warning" type="submit">变回普通用户</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="page-sub mb-0">还没有裁判。</p>
+                {% endif %}
+            </section>
         </div>
-        <div class="col-6 col-md-3">
-            <div class="panel h-100">
-                <div class="panel-title">正在打</div>
-                <div class="fs-3 fw-semibold">{{ counts.live_hands }} 副</div>
-                <div class="small text-body-secondary">
-                    进行中的比赛 {{ counts.live_tournaments }} 场 · 练习桌 {{ counts.practice_tables }} 桌
+
+        <div class="col-12 col-lg-6">
+            <section class="panel h-100">
+                <div class="panel-title">
+                    普通用户
+                    <span class="room-count">{{ users|length }} 人</span>
                 </div>
-            </div>
+                <p class="page-sub">这些账号只能报名、打牌；设成裁判后才能暂停、改分、看四家牌。</p>
+                {% if users %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th scope="col">名字</th>
+                                    <th scope="col">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in users %}
+                                    <tr>
+                                        <td>
+                                            <a href="{% url 'app:player' row.pk %}">{{ row.name }}</a>
+                                        </td>
+                                        <td>
+                                            <form method="post"
+                                                  action="{% url 'app:console-toggle-director' pk=row.pk %}"
+                                                  class="m-0">
+                                                {% csrf_token %}
+                                                <button class="btn btn-xs btn-outline-primary" type="submit">设为裁判</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="page-sub mb-0">还没有普通用户。</p>
+                {% endif %}
+            </section>
         </div>
     </div>
-
-    <div class="panel mb-4">
-        <div class="panel-title">开新账号</div>
-        <p class="page-sub">
-            这里建的是"能登录、也能上桌"的账号（会一起建好牌手身份）。只想要一个裁判的话勾上「裁判」，
-            想要另一个管理员就勾「管理员」。
-        </p>
-        <form method="post" action="{% url 'app:console-create-user' %}" class="row g-2 align-items-end">
-            {% csrf_token %}
-            <div class="col-12 col-md-3">
-                <label class="form-label small mb-1" for="new-username">用户名</label>
-                <input class="form-control form-control-sm" id="new-username" name="username" autocomplete="off" />
-            </div>
-            <div class="col-12 col-md-3">
-                <label class="form-label small mb-1" for="new-password">初始密码</label>
-                <input class="form-control form-control-sm"
-                       id="new-password"
-                       name="password"
-                       type="text"
-                       autocomplete="new-password" />
-            </div>
-            <div class="col-12 col-md-3">
-                <div class="form-check">
-                    <input class="form-check-input" id="new-director" name="is_director" type="checkbox" />
-                    <label class="form-check-label small" for="new-director">给裁判权限</label>
-                </div>
-                <div class="form-check">
-                    <input class="form-check-input" id="new-staff" name="is_staff" type="checkbox" />
-                    <label class="form-check-label small" for="new-staff">给管理员权限</label>
-                </div>
-            </div>
-            <div class="col-12 col-md-3">
-                <button class="btn btn-sm btn-primary" type="submit">建账号</button>
-            </div>
-        </form>
-    </div>
-
-    <div class="panel mb-4">
-        <div class="panel-title">清理</div>
-        <p class="page-sub">
-            把"所有牌都结束了却还挂着进行中"的比赛收尾、删掉从没开打的空壳、放开指着已结束牌局的座位，
-            再回收空闲机器人。练习局的空壳也会一起清掉。
-        </p>
-        <form method="post" action="{% url 'app:console-tidy' %}" class="m-0">
-            {% csrf_token %}
-            <button class="btn btn-sm btn-outline-warning" type="submit">清理没人打的比赛和卡住的座位</button>
-        </form>
-    </div>
-
-    <form method="get" action="{% url 'app:console' %}" class="d-flex gap-2 mb-4" role="search">
-        <input class="form-control"
-               name="q"
-               value="{{ q }}"
-               placeholder="按名字找选手或机器人"
-               aria-label="搜索" />
-        <button class="btn btn-outline-secondary" type="submit">搜索</button>
-        {% if q %}<a class="btn btn-link" href="{% url 'app:console' %}">清除</a>{% endif %}
-    </form>
-
-    <h2 class="h4">选手</h2>
-    <p class="page-sub">
-        勾上「裁判」就能进每场比赛的裁判台（暂停、改分、看四家牌、改座位）。收回同样点这里。
-    </p>
-    <div class="table-responsive">
-        <table class="table table-sm align-middle">
-            <thead>
-                <tr>
-                    <th scope="col">名字</th>
-                    <th scope="col">搭档</th>
-                    <th scope="col">位置</th>
-                    <th scope="col">身份</th>
-                    <th scope="col">操作</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in players %}
-                    <tr>
-                        <td>
-                            <a href="{% url 'app:player' row.pk %}">{{ row.name }}</a>
-                        </td>
-                        <td>
-                            {% if row.partner %}
-                                <a href="{% url 'app:player' row.partner.pk %}">{{ row.partner.name }}</a>
-                            {% else %}
-                                <span class="text-body-secondary">—</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if row.hand %}
-                                <a href="{% url 'app:hand-dispatch' row.hand.pk %}">牌桌 {{ row.hand.table_display_number }}</a>
-                            {% else %}
-                                <span class="text-body-secondary">不在牌桌</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if row.is_admin %}<span class="badge text-bg-dark">管理员</span>{% endif %}
-                            {% if row.is_director %}<span class="badge text-bg-info">裁判</span>{% endif %}
-                        </td>
-                        <td>
-                            <div class="d-flex flex-wrap gap-2">
-                                <form method="post"
-                                      action="{% url 'app:console-toggle-director' pk=row.pk %}"
-                                      class="m-0">
-                                    {% csrf_token %}
-                                    <button class="btn btn-xs {% if row.is_director %}btn-outline-warning{% else %}btn-outline-primary{% endif %}"
-                                            type="submit">
-                                        {% if row.is_director %}收回裁判{% else %}设为裁判{% endif %}
-                                    </button>
-                                </form>
-                                {% if row.hand %}
-                                    <form method="post"
-                                          action="{% url 'app:console-unseat' pk=row.pk %}"
-                                          class="m-0"
-                                          onsubmit="return confirm('把 {{ row.name }} 请下牌桌？这一副会作废，搭档也一起离桌。');">
-                                        {% csrf_token %}
-                                        <button class="btn btn-xs btn-outline-danger" type="submit">强制离桌</button>
-                                    </form>
-                                {% endif %}
-                                {% if row.partner %}
-                                    <form method="post"
-                                          action="{% url 'app:console-split' pk=row.pk %}"
-                                          class="m-0"
-                                          onsubmit="return confirm('让 {{ row.name }} 和 {{ row.partner.name }} 拆伙？一起报的比赛也会作废。');">
-                                        {% csrf_token %}
-                                        <button class="btn btn-xs btn-outline-secondary" type="submit">拆伙</button>
-                                    </form>
-                                {% endif %}
-                                <form method="post"
-                                      action="{% url 'app:console-set-password' pk=row.pk %}"
-                                      class="m-0 d-flex gap-1">
-                                    {% csrf_token %}
-                                    <input class="form-control form-control-sm"
-                                           style="width: 9rem"
-                                           name="password"
-                                           type="text"
-                                           placeholder="新密码"
-                                           aria-label="{{ row.name }} 的新密码"
-                                           autocomplete="new-password" />
-                                    <button class="btn btn-xs btn-outline-secondary" type="submit">改密码</button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                {% empty %}
-                    <tr>
-                        <td colspan="5">没有匹配的选手。</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-
-    <h2 class="h4 mt-4">机器人</h2>
-    <p class="page-sub">
-        机器人是给空座位和练习桌用的。没人用、也没打过牌的机器人可以回收——
-        删掉一个打过牌的机器人会连带删掉那些牌局，所以这里只放行空闲的。
-    </p>
-    <form method="post" action="{% url 'app:console-retire-idle-robots' %}" class="mb-2">
-        {% csrf_token %}
-        <button class="btn btn-sm btn-outline-danger" type="submit">
-            回收空闲机器人（{{ counts.idle_robots }} 个）
-        </button>
-        <span class="small text-body-secondary ms-2">超过 {{ idle_robot_after_hours }} 小时没人用、也没打过牌的才会被收走。</span>
-    </form>
-    <div class="table-responsive">
-        <table class="table table-sm align-middle">
-            <thead>
-                <tr>
-                    <th scope="col">名字</th>
-                    <th scope="col">被谁用着</th>
-                    <th scope="col">位置</th>
-                    <th scope="col">操作</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in robots %}
-                    <tr>
-                        <td>
-                            {{ row.name }}
-                            {% if row.is_free %}
-                                <span class="badge text-bg-success">空闲</span>
-                            {% else %}
-                                <span class="badge text-bg-secondary">在用</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if row.partner %}
-                                <a href="{% url 'app:player' row.partner.pk %}">{{ row.partner.name }}</a>
-                            {% else %}
-                                <span class="text-body-secondary">没人用</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if row.hand %}
-                                <a href="{% url 'app:hand-dispatch' row.hand.pk %}">牌桌 {{ row.hand.table_display_number }}</a>
-                            {% else %}
-                                <span class="text-body-secondary">不在牌桌</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if row.is_idle_robot %}
-                                <form method="post"
-                                      action="{% url 'app:console-retire-robot' pk=row.pk %}"
-                                      class="m-0">
-                                    {% csrf_token %}
-                                    <button class="btn btn-xs btn-outline-danger" type="submit">回收</button>
-                                </form>
-                            {% else %}
-                                <span class="small text-body-secondary">{{ row.blockers|join:"；" }}</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% empty %}
-                    <tr>
-                        <td colspan="4">没有匹配的机器人。</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-
-    <h2 class="h4 mt-4">最近的裁判操作</h2>
-    <p class="page-sub">跨全部比赛的操作日志，出争议时按这里查。</p>
-    <ul class="list-unstyled small">
-        {% for action in recent_actions %}
-            <li class="mb-1">
-                <span class="text-body-secondary">{{ action.created_at|date:"m-d H:i" }}</span>
-                <span class="badge text-bg-secondary">{{ action.get_kind_display }}</span>
-                <a href="{% url 'app:tournament' pk=action.tournament.pk %}">{{ action.tournament.short_string }}</a>
-                {% if action.hand %}· 第 {{ action.hand.board.display_number }} 副{% endif %}
-                · {{ action.actor.name|default:"（未知）" }}：{{ action.detail }}
-            </li>
-        {% empty %}
-            <li>还没有裁判操作。</li>
-        {% endfor %}
-    </ul>
 {% endblock content %}
