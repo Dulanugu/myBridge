@@ -323,6 +323,22 @@ class Board(models.Model):
         mvmt = self.tournament.get_movement()
         return num_completed_hands < len(mvmt.table_settings_by_zb_table_number)
 
+    def has_only_one_table(self) -> bool:
+        """Will this board only ever be played at one table?
+
+        A private room has a single table, so *watching* a board that is still being
+        played there cannot tip off anybody who is about to face it.  That is a
+        different question from `will_be_played_again`, which is about the movement
+        and is what keeps a live hand interactive for the people playing it.
+        """
+        if self.group == PRACTICE_BOARD_GROUP:
+            return True
+        if self.tournament.is_complete:
+            return True
+
+        mvmt = self.tournament.get_movement()
+        return len(mvmt.table_settings_by_zb_table_number) <= 1
+
     def save(self, *args, **kwargs):
         assert isinstance(self.north_cards, str), f"Those bastards!! {self.north_cards=}"
         assert (

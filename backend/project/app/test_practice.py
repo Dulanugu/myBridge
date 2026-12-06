@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from django.contrib.auth import models as auth_models
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 import app.practice
 from app.models import Player
+from app.models.hand import STALE_HAND_AFTER
 from app.rules import Bid, Suit
 
 
@@ -90,3 +94,28 @@ def test_practice_view_accepts_a_difficulty_parameter() -> None:
     player.refresh_from_db()
     assert player.current_hand is not None
     assert player.current_hand.board.tournament.practice_difficulty == "normal"
+
+@pytest.mark.django_db
+def test_a_practice_hand_abandoned_by_closing_the_tab_releases_the_bots() -> None:
+    """The reported "电脑用户无法释放": three bots sat at an unfinished practice hand.
+
+    Nothing ever touches a practice hand again once its human closes the browser, so
+    before this the three bots stayed seated forever and the next deal either reused
+    them (wrongly) or ran out of names.
+    """
+    player = _human_player("abandoner")
+    hand = app.practice.create_practice_hand(player)
+
+    seats = ["North", "East", "South", "West"]
+    bots = [getattr(hand, direction) for direction in seats if getattr(hand, direction) != player]
+    assert len(bots) == 3
+
+    # No clicks, no abandon: just an old last_action_time, as if the tab vanished.
+    hand.last_action_time = timezone.now() - STALE_HAND_AFTER - datetime.timedelta(minutes=1)
+    hand.save(update_fields=["last_action_time"])
+
+    app.practice.create_practice_hand(player)
+
+    hand.refresh_from_db()
+    assert hand.is_abandoned, "the silent practice hand should be marked over"
+    assert not Player.objects.filter(current_hand=hand).exists(), "bots are still seated"

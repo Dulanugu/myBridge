@@ -93,6 +93,68 @@
         {% endif %}
     {% endifexists %}
 
+    {# 牌桌放大版：裁判/观众直接看到每一家的牌（能不能看由 visibility 决定， #}
+    {# 这里只负责画）。放在 game-body 外面，这样它占满整页宽度——四家的牌摊开 #}
+    {# 需要地方，和右边那列叫牌记录并排是放不下的。 #}
+    <section class="panel">
+        <div class="panel-title">
+            牌桌{% if can_direct %}（裁判视角：四家明牌）{% endif %}
+        </div>
+        {% include "reveal-table.html" %}
+        {% if can_direct %}
+            <p class="page-sub mt-2 mb-0">
+                想暂停、改分、看操作日志：
+                <a href="{% url 'app:director-dashboard' pk=hand.board.tournament.pk %}">打开裁判台</a>
+            </p>
+        {% endif %}
+    </section>
+
+    {% if seat_panel.visible %}
+        {# 裁判专用：把坐错位的人换回来，或者让电脑替某个座位把这一副打完。 #}
+        <section class="panel">
+            <div class="panel-title">座位（裁判）</div>
+            <form method="post"
+                  action="{% url 'app:hand-seats' pk=hand.pk %}"
+                  class="row g-2 align-items-end">
+                {% csrf_token %}
+                {% for row in seat_panel.rows %}
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small mb-1" for="seat-{{ row.seat }}">{{ row.label }}家</label>
+                        <select class="form-select form-select-sm"
+                                id="seat-{{ row.seat }}"
+                                name="seat_{{ row.seat }}"
+                                aria-label="{{ row.label }}家">
+                            {% for candidate in seat_panel.players %}
+                                <option value="{{ candidate.pk }}"
+                                        {% if candidate.pk == row.player.pk %}selected{% endif %}>{{ candidate.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endfor %}
+                <div class="col-12">
+                    <button class="btn btn-sm btn-outline-primary" type="submit">保存座位</button>
+                    <span class="small text-body-secondary">只能在桌上这四个人之间换，搭档不会被拆开。</span>
+                </div>
+            </form>
+            <hr />
+            <div class="d-flex flex-wrap gap-2">
+                {% for row in seat_panel.rows %}
+                    <form method="post" action="{% url 'app:hand-seats' pk=hand.pk %}" class="m-0">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="bot" />
+                        <input type="hidden" name="seat" value="{{ row.seat }}" />
+                        <input type="hidden" name="playing" value="{% if row.bot_playing %}0{% else %}1{% endif %}" />
+                        <button class="btn btn-xs {% if row.bot_playing %}btn-warning{% else %}btn-outline-secondary{% endif %}"
+                                type="submit">
+                            {{ row.label }}家 {{ row.player.name }}：
+                            {% if row.bot_playing %}电脑代打中，点这里还给本人{% else %}让电脑代打{% endif %}
+                        </button>
+                    </form>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
     <div class="game-body">
         <div>
             {% include "four-hands.html" %}

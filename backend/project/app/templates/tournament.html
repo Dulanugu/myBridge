@@ -83,13 +83,20 @@
 
     {% if live_hands %}
         <section class="panel">
-            <div class="panel-title">观战（管理员）</div>
-            <p class="page-sub">点牌桌进入只读观战：四家手牌全部明牌，出牌/叫牌实时刷新。</p>
+            <div class="panel-title">正在打</div>
+            <p class="page-sub mb-2">
+                {% if can_direct %}
+                    你是裁判：点进去能看见四家的牌，而且不受观战延迟影响。
+                {% else %}
+                    点进去可以观战；别人手里的牌要等打完才看得到。
+                {% endif %}
+            </p>
             <div class="d-flex gap-2 flex-wrap">
-                {% for live_hand in live_hands %}
-                    <a class="btn btn-sm btn-outline-primary"
-                       href="{% url 'app:hand-dispatch' pk=live_hand.pk %}">
-                        牌桌 {{ live_hand.table_display_number }} · 第 {{ live_hand.board.display_number }} 副
+                {% for row in live_hands %}
+                    <a class="btn btn-sm btn-outline-secondary"
+                       href="{% url 'app:hand-dispatch' pk=row.pk %}">
+                        第 {{ row.board_number }} 副{% if row.multiple_tables %}（桌 {{ row.table }}）{% endif %}
+                        · {{ row.label }}
                     </a>
                 {% endfor %}
             </div>

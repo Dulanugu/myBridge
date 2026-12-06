@@ -30,7 +30,7 @@ from app.rules import Player as libPlayer
 from app.rules import PlayError as libPlayError
 from app.rules import Table as libTable
 from app.sse_channels import SSEChannels
-from app.sse_events import SSEEventTypes, create_player_hand_event
+from app.sse_events import SSEEventTypes, create_player_hand_event, create_table_event
 
 from ..utils import movements
 from .common import PRACTICE_BOARD_GROUP, attribute_names
@@ -57,6 +57,12 @@ class HandError(Exception):
 
 class PlayError(Exception):
     pass
+
+
+# How long a hand has to sit untouched before we decide the table is empty.  Every
+# call and every play stamps `Hand.last_action_time`, so this only fires on hands where
+# nobody is doing anything -- not on somebody who is merely slow to think.
+STALE_HAND_AFTER = datetime.timedelta(minutes=30)
 
 
 class TournamentIsOver(HandError):
@@ -486,6 +492,23 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
     @admin.display
     def is_abandoned(self) -> bool:
         return self.abandoned_because is not None
+
+    @property
+    @admin.display
+    def is_stale(self) -> bool:
+        """Has this hand stopped happening?
+
+        Nothing in the game closes a browser tab.  Somebody who walks away mid-hand
+        leaves `Player.current_hand` pointing here forever, and `currently_seated`
+        (which is exactly "current_hand is not None") then refuses to sign them up for
+        anything, including tournaments they are demonstrably not playing.  A hand
+        nobody has touched for half an hour is the closest thing to proof that the
+        table is empty, so treat it as abandoned and let the seat go.
+        """
+        if self.is_complete or self.is_abandoned:
+            return False
+
+        return (timezone.now() - self.last_action_time) > STALE_HAND_AFTER
 
     def send_HTML_to_player(self, *, player: Player, data: dict[str, Any]) -> None:
         send_timestamped_event(
@@ -917,6 +940,122 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
     @cached_property
     def direction_letters_by_player(self) -> dict[Player, str]:
         return {v: k for k, v in self.players_by_direction_letter.items()}
+
+    # ── 裁判改座位 ────────────────────────────────────────────────────────────
+    # 座位就是这四个外键，`Player.current_direction()` 反着查这张表，所以换座位只是
+    # 改这四个字段——但缓存的牌谱里绑着人，必须一起丢掉。
+
+    def _partnership_sets(self, seats: dict[str, Player]) -> set[frozenset[int]]:
+        """南北一对、东西一对，作为 pk 集合。换座位前后必须相等。"""
+        return {
+            frozenset({seats["North"].pk, seats["South"].pk}),
+            frozenset({seats["East"].pk, seats["West"].pk}),
+        }
+
+    def seat_name_of(self, player: Player) -> str | None:
+        """Which seat (`"North"`…) is `player` at, or None if they are not here?"""
+        for name in self.direction_names:
+            if getattr(self, name).pk == player.pk:
+                return name
+        return None
+
+    PARTNER_SEAT_NAME = {
+        "North": "South",
+        "South": "North",
+        "East": "West",
+        "West": "East",
+    }
+
+    def swap_with_partner(self, player: Player) -> str:
+        """和搭档对调座位，返回换过去以后的座位名。
+
+        这一副**开牌之前**才允许：开牌之后再换，庄家、明手的身份跟着座位走，桌上
+        四个人都会糊涂。整对换边要对手同意，那是裁判的活（见 `reseat`）。
+        """
+        seat = self.seat_name_of(player)
+        if seat is None:
+            raise HandError("你不在这副牌里。")
+
+        if self.get_xscript().num_plays > 0:
+            raise HandError("已经开牌了，这一副不能再换座位。")
+
+        partner_seat = self.PARTNER_SEAT_NAME[seat]
+        arrangement = {name: getattr(self, name) for name in self.direction_names}
+        arrangement[seat], arrangement[partner_seat] = (
+            arrangement[partner_seat],
+            arrangement[seat],
+        )
+        self.reseat(arrangement)
+        return partner_seat
+
+    def reseat(self, arrangement: dict[str, Player]) -> None:
+        """把四个座位按 `arrangement`（座位名 -> 选手）重新摆一遍。
+
+        允许同桌的两对搭档互相换位（北↔南、东↔西），也允许整对换边（南北那对去
+        打东西），但**不允许把搭档拆开**：记分是按“这一桌的南北是一对”算的，拆开
+        会让这一副的结果记到两个不是搭档的人头上。
+        """
+        if set(arrangement) != set(self.direction_names):
+            raise HandError(f"座位名不对：{sorted(arrangement)}")
+
+        if self.is_complete or self.is_abandoned:
+            raise HandError("这一副已经结束了，改座位没有意义。")
+
+        old = {name: getattr(self, name) for name in self.direction_names}
+        if sorted(p.pk for p in arrangement.values()) != sorted(p.pk for p in old.values()):
+            raise HandError("只能在本来坐在这桌上的四个人之间换座位。")
+
+        if self._partnership_sets(arrangement) != self._partnership_sets(old):
+            raise HandError(
+                "这样会把一对搭档拆到对家去，记分会乱。要换边请把两位搭档一起换。"
+            )
+
+        if arrangement == old:
+            return
+
+        for name, player in arrangement.items():
+            setattr(self, name, player)
+        self.save(update_fields=list(arrangement))
+
+        # 牌谱里记着“哪个人坐在哪一家”，人换了它就过期了。
+        cache.delete(self._cache_key())
+
+        # 四个人的页面都得重画：自己手里那 13 张牌换了人，座位牌子也换了。
+        send_timestamped_event(
+            channel=self.event_table_html_channel,
+            event_type=SSEEventTypes.TABLE,
+            data=create_table_event(reseated=True),
+        )
+
+        logger.info(
+            "%s: 裁判改座位 -> %s",
+            self,
+            {name: arrangement[name].name for name in self.direction_names},
+        )
+
+    def set_bot_playing(self, *, seat: str, playing: bool) -> Player:
+        """让电脑替 `seat` 上的这位选手打（或还给本人）。
+
+        注意这里**不换人**：座位上的选手还是他，记分、搭档关系都照旧，只是叫牌和
+        出牌由 `app.practice.advance_bots` 代劳。有人掉线、或者干脆没人来的时候，
+        这样能把这副牌打完，而不是作废掉。
+        """
+        if seat not in self.direction_names:
+            raise HandError(f"没有这个座位：{seat}")
+
+        if self.is_complete or self.is_abandoned:
+            raise HandError("这一副已经结束了，不用再让电脑代打了。")
+
+        player: Player = getattr(self, seat)
+        if not playing and player.synthetic:
+            # 合成玩家的 `allow_bot_to_play_for_me` 是数据库约束，不能关：它没有
+            # 真人会来点牌，关掉就等于把这副牌挂死。
+            raise HandError(f"{player.name} 本来就是电脑，没有「本人」可以交还。")
+
+        player.allow_bot_to_play_for_me = playing
+        player.save(update_fields=["allow_bot_to_play_for_me"])
+        logger.info("%s: %s 的电脑代打 -> %s", self, player.name, playing)
+        return player
 
     def current_cards_by_seat(self, *, as_dealt: bool = False) -> dict[Seat, set[libCard]]:
         rv = {}

@@ -81,6 +81,7 @@ class TableEvent:
     final_score: Optional[dict] = None  # Triggers reload
     play_completion_deadline: Optional[str] = None  # Triggers reload
     abandoned: Optional[bool] = None  # Triggers reload; somebody got up mid-hand
+    reseated: Optional[bool] = None  # Triggers reload; who sits where just changed
 
     def to_dict(self):
         """Return only non-None fields (without deep copying)"""

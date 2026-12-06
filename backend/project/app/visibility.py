@@ -253,9 +253,11 @@ def hand_access(*, hand: Hand, viewer: Player | None) -> HandAccess:
             return HandAccess(HandViewMode.interactive)
         return HandAccess(HandViewMode.forbidden, "练习局只有上桌的四个人能看。")
 
-    if not board.will_be_played_again():
+    if not board.will_be_played_again() and (hand.is_complete or hand.is_abandoned):
         # Every table has finished this board, or the whole tournament is over, so
         # nobody can gain by looking. Even anonymous visitors get the review page.
+        # The hand being over matters: while it is still live its four players must
+        # keep the interactive page, whatever the movement says.
         return HandAccess(HandViewMode.read_only)
 
     if viewer is not None and viewer.is_director:
@@ -275,7 +277,8 @@ def hand_access(*, hand: Hand, viewer: Player | None) -> HandAccess:
     relationship, viewers_own_hand = board_relationship(board=board, viewer=viewer)
 
     if relationship is BoardRelationship.never_seen_it:
-        if board.tournament.kibitz_delay_seconds > 0:
+        if board.has_only_one_table() or board.tournament.kibitz_delay_seconds > 0:
+            # 单桌（私人房间）：这副牌不会有别的桌再打一遍，旁观不会泄露给对手。
             # With a kibitz delay the page shows the board as it was a while ago, and
             # `app.kibitz` truncates the transcript accordingly, so watching cannot
             # leak what another table is about to face.

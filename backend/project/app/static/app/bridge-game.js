@@ -76,8 +76,9 @@ export function initTableEventStream(handEventSource) {
         }
 
         if ("contract_text" in data || "final_score" in data
-            || "play_completion_deadline" in data || "abandoned" in data) {
-            // Phase transition or game over - reload to show new state
+            || "play_completion_deadline" in data || "abandoned" in data
+            || "reseated" in data) {
+            // Phase transition, game over, or the seats changed - reload to show new state
             window.location.reload();
         }
     });
@@ -359,3 +360,42 @@ export function initErrorToast() {
         toastBootstrap.show();
     });
 }
+/**
+ * 一次只提交一个叫牌/出牌。
+ *
+ * 症状（真人报的）：一开始叫牌时连点同一个按钮，看着没反应；过一会儿叫牌盘显示
+ * 已经过了好几轮，每一轮都是那同一个叫品。原因是每一次点击都变成了一个 POST，
+ * 而叫牌很快转回同一个人（对面是电脑时尤其快），于是排队的那几次都被当成"这一轮
+ * 的选择"接受了。
+ *
+ * 做法：第一个请求发出后把其余按钮锁住一小会儿，页面被换掉（SSE 推新叫牌盘 /
+ * 重新加载）再解锁。hx-sync="this:drop" 只挡住同一个按钮的重叠请求，挡不住
+ * "点一下、等 50ms、再点一下"，所以还要这把锁。
+ */
+const SUBMIT_LOCK_MS = 1500;
+let submitLockedUntil = 0;
+
+document.addEventListener("htmx:beforeRequest", function (event) {
+    const elt = event.detail.elt;
+    if (!elt || !elt.matches || !elt.matches("[data-once]")) return;
+
+    const now = Date.now();
+    if (now < submitLockedUntil) {
+        event.preventDefault();
+        return;
+    }
+    submitLockedUntil = now + SUBMIT_LOCK_MS;
+    document.querySelectorAll("[data-once]").forEach(function (button) {
+        button.classList.add("is-sending");
+        button.setAttribute("aria-busy", "true");
+    });
+});
+
+// 出错时立刻放开，别让人以为界面死了。
+document.addEventListener("htmx:responseError", function () {
+    submitLockedUntil = 0;
+    document.querySelectorAll("[data-once].is-sending").forEach(function (button) {
+        button.classList.remove("is-sending");
+        button.removeAttribute("aria-busy");
+    });
+});

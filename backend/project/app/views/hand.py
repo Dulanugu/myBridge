@@ -207,7 +207,8 @@ def _card_to_html(
         return SafeString(
             f'<button type="button" class="pcard confirm-click{modifier}" data-suit="{suit}" '
             f'name="card" value="{card.serialize()}" '
-            f'hx-post="{reverse("app:play-post")}" hx-trigger="confirmed" hx-swap="none">'
+            f'hx-post="{reverse("app:play-post")}" hx-trigger="confirmed" hx-swap="none" '
+            f'data-once hx-sync="this:drop">'
             f"{_card_face(card)}</button>"
         )
     return SafeString(
@@ -506,6 +507,7 @@ def bidding_box_buttons(
             + f"""hx-post="{call_post_endpoint}" """
             + hx_trigger
             + """hx-swap="none" """
+            + """data-once hx-sync="this:drop" """
             + f"""name="call" value="{call.serialize()}" """
             + f"""class="{class_}{confirm_class}"{title} {"" if active else "disabled"}>"""
             + text
@@ -684,6 +686,96 @@ def hand_leave_view(request: HttpRequest, pk: PK) -> HttpResponse:
     return redirect("app:player", pk=player.pk)
 
 
+@require_http_methods(["POST"])
+@logged_in_as_player_required()
+def hand_swap_seats_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """和搭档对调座位，就在这一副开牌之前。
+
+    整对换边（我们打东西、他们打南北）牵涉到对手，只有裁判能定，见
+    `hand_seats_view`。
+    """
+    hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    player = request.user.player
+    assert player is not None
+
+    try:
+        new_seat = hand.swap_with_partner(player)
+    except app.models.HandError as e:
+        django_web_messages.error(request, str(e))
+    else:
+        partner_seat = app.models.Hand.PARTNER_SEAT_NAME[new_seat]
+        django_web_messages.success(
+            request,
+            f"换好了：你现在坐{SEAT_LABELS[new_seat]}家，搭档坐{SEAT_LABELS[partner_seat]}家。",
+        )
+
+    return redirect("app:hand-dispatch", pk=hand.pk)
+
+
+@require_http_methods(["POST"])
+@login_required
+def hand_seats_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """裁判改座位，或者让电脑替某一个座位把这一副打完。
+
+    两种 POST：
+
+    * `action=bot`、`seat=North`、`playing=1|0` —— 这个座位由电脑代打 / 还给本人；
+    * 否则按 `seat_North`、`seat_East`… 里选的选手重排座位（只能在桌上这四个人之间
+      换，而且不能把搭档拆开，见 `Hand.reseat`）。
+    """
+    hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    director = _player_of(request)
+    if director is None or not director.is_director:
+        return Forbid("只有裁判能调整座位。")
+
+    tournament = hand.board.tournament
+    action = request.POST.get("action", "reseat")
+
+    try:
+        if action == "bot":
+            seat = (request.POST.get("seat") or "").strip()
+            playing = request.POST.get("playing") == "1"
+            player = hand.set_bot_playing(seat=seat, playing=playing)
+            detail = (
+                f"{SEAT_LABELS.get(seat, seat)} {player.name}："
+                + ("电脑代打" if playing else "还给本人")
+            )
+            kind = app.models.DirectorAction.KIND_BOT_SEAT
+            message = (
+                f"{SEAT_LABELS.get(seat, seat)}位改成电脑代打。"
+                if playing
+                else f"{SEAT_LABELS.get(seat, seat)}位还给 {player.name} 本人。"
+            )
+        else:
+            seated = {p.pk: p for p in hand.players()}
+            arrangement: dict[str, app.models.Player] = {}
+            for name in attribute_names:
+                raw = (request.POST.get(f"seat_{name}") or "").strip()
+                if not raw.isdigit() or int(raw) not in seated:
+                    raise app.models.HandError("四个座位都得从这桌上的人里选。")
+                arrangement[name] = seated[int(raw)]
+
+            hand.reseat(arrangement)
+            detail = "、".join(f"{SEAT_LABELS[n]}={arrangement[n].name}" for n in attribute_names)
+            kind = app.models.DirectorAction.KIND_RESEAT
+            message = "座位已调整：" + detail
+    except app.models.HandError as e:
+        django_web_messages.error(request, str(e))
+        return redirect("app:hand-dispatch", pk=hand.pk)
+
+    app.models.record_director_action(
+        actor=director,
+        kind=kind,
+        tournament=tournament,
+        hand=hand,
+        detail=detail[:200],
+    )
+    django_web_messages.success(request, message)
+    # 换完座位、或者刚把某个座位交给电脑，可能立刻就该谁动 —— 别等下一秒的时钟。
+    _kick_bots(hand)
+    return redirect("app:hand-dispatch", pk=hand.pk)
+
+
 def _next_hand_url(hand: app.models.Hand, viewer: app.models.Player | None) -> str | None:
     """Where to go after this finished board: the next one the viewer is in.
 
@@ -706,6 +798,11 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
     c = a.status
 
     context = _four_hands_context_for_hand(as_viewed_by=None, hand=hand, as_dealt=True)
+    # The reveal table draws the trick in the middle, so it needs the same 3x3 rows the
+    # interactive page has.  `as_dealt=True` above means the cards are not truncated by
+    # the kibitz delay, but the *plays* are: this context comes from `xscript`, which is
+    # already cut to the spectator's cutoff.
+    context |= _three_by_three_trick_display_context_for_hand(hand, xscript=xscript)
 
     # 打完的牌才做双明手复盘：正在打的牌算出来会泄露“还能拿几墩”。
     # 键总是存在（django-fastdev 会对缺键报错）。
@@ -750,11 +847,51 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
         }
 
     context |= _hand_result_context(hand=hand, viewer=_player_of(request))
+
+    # The table layout in reveal-table.html is shared with the interactive page, so it
+    # needs the same seat geometry.  With no viewer, South is at the bottom.
+    viewer = _player_of(request)
+    context["seat_positions"] = seat_positions_for(None)
+    context["can_direct"] = bool(getattr(getattr(request, "user", None), "is_staff", False)) or (
+        viewer is not None and viewer.is_director
+    )
+    # 改座位是真有副作用的操作，只给裁判本人（staff 只是能看牌）。
+    context |= _seat_panel_context(
+        hand=hand, may_seat=viewer is not None and viewer.is_director
+    )
+
     return TemplateResponse(
         request,
         "read-only_hand.html",
         context=context,
     )
+
+
+SEAT_LABELS = {"North": "北", "East": "东", "South": "南", "West": "西"}
+
+
+def _seat_panel_context(*, hand: app.models.Hand, may_seat: bool) -> dict[str, Any]:
+    """The director's "改座位 / 电脑代打" panel.
+
+    django-fastdev blows up on a missing template variable, so every key is here even
+    when the panel is hidden.
+    """
+    rows = [
+        {
+            "seat": name,
+            "label": SEAT_LABELS[name],
+            "player": getattr(hand, name),
+            "bot_playing": bool(getattr(hand, name).effective_allow_bot_to_play_for_me),
+        }
+        for name in attribute_names
+    ]
+    return {
+        "seat_panel": {
+            "visible": may_seat and not (hand.is_complete or hand.is_abandoned),
+            "rows": rows,
+            "players": [row["player"] for row in rows],
+        }
+    }
 
 
 def _hand_result_context(
@@ -909,6 +1046,17 @@ def _interactive_view(request: AuthedHttpRequest, hand: app.models.Hand) -> Http
     context["seat_positions"] = seat_positions_for(
         getattr(viewers_seat, "name", None)
     )
+
+    # 「和搭档对调座位」：开牌之前才有意义，开了牌庄家和明手就定了，再换谁都糊涂。
+    context["can_swap_seats"] = False
+    context["swap_seat_label"] = ""
+    if as_viewed_by is not None and not (hand.is_complete or hand.is_abandoned):
+        viewers_seat_name = hand.seat_name_of(as_viewed_by)
+        if viewers_seat_name is not None and hand.get_xscript().num_plays == 0:
+            context["can_swap_seats"] = True
+            context["swap_seat_label"] = SEAT_LABELS[
+                app.models.Hand.PARTNER_SEAT_NAME[viewers_seat_name]
+            ]
 
     return TemplateResponse(request, "interactive_hand.html", context=context)
 

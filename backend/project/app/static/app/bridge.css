@@ -2160,3 +2160,98 @@ button.pcard--dim:hover {
         animation: none;
     }
 }
+/* 提交中的叫牌/出牌按钮：一次只认一个请求。
+   连点时的第二个请求由 bridge-game.js 的锁挡掉，这里给它一个看得见的交代：
+   变淡、不再接受点击，直到页面被换掉。 */
+.pcard.is-sending,
+.bid-btn.is-sending {
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+/* ---------- 裁判/观众视角的牌桌（四家明牌） ---------- */
+
+/* 四家的牌要全部摊开，所以排法跟复盘页一样：北、南各占一整行，东西在中行，
+   中间留给这一墩。牌按视口宽度缩放——13 张牌要是跟交互页那么大，一列座位根本
+   放不下，会直接顶出桌面。 */
+.bridge-table--reveal {
+    --cw: clamp(2.2rem, 3.4vw, 3.3rem);
+    --ch: calc(var(--cw) * 1.4);
+    --overlap: calc(var(--cw) * -0.62);
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 0.9fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(8rem, 1fr) auto;
+    grid-template-areas:
+        "n n n"
+        "w c e"
+        "s s s";
+    padding: 1rem 1.2rem;
+    row-gap: .6rem;
+}
+
+.bridge-table--reveal .seat {
+    gap: .3rem;
+}
+
+.bridge-table--reveal .hand-fan {
+    padding: .2rem 0 .1rem;
+}
+
+.bridge-table--reveal .suit-group + .suit-group {
+    margin-left: calc(var(--cw) * .16);
+}
+
+.bridge-table--reveal .pcard {
+    border-radius: 5px;
+}
+
+.bridge-table--reveal .seat-plate {
+    font-size: .82rem;
+}
+
+/* 中间这一墩也跟着缩小，否则 3×3 的外框比桌面还宽。 */
+.bridge-table--reveal .three-by-three-trick-display {
+    grid-template-columns: repeat(3, minmax(0, 4.6rem));
+    grid-template-rows: repeat(3, minmax(0, 3.6rem));
+}
+
+.bridge-table--reveal .trick-card {
+    --cw: 3.1rem;
+    --ch: 4.34rem;
+    width: var(--cw);
+    height: var(--ch);
+}
+
+@media (max-width: 860px) {
+    /* 手机上「四家围着桌子」根本摆不下：一列座位只有百来像素，13 张牌怎么缩都顶
+       出去。干脆改成竖排——北、西、这墩、东、南，每家住一整行，牌还能看清。 */
+    .bridge-table--reveal {
+        --cw: clamp(1.6rem, 5vw, 2.4rem);
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: repeat(5, auto);
+        grid-template-areas:
+            "n"
+            "w"
+            "c"
+            "e"
+            "s";
+        padding: .7rem;
+        row-gap: .5rem;
+    }
+
+    .bridge-table--reveal .three-by-three-trick-display {
+        grid-template-columns: repeat(3, minmax(0, 2.6rem));
+        grid-template-rows: repeat(3, minmax(0, 2.4rem));
+    }
+
+    /* 交互页在手机上只留南北两家（东西是牌背，画了也没用）；明牌牌桌要四家都在。 */
+    .bridge-table--reveal .seat--west,
+    .bridge-table--reveal .seat--east {
+        display: flex;
+    }
+
+    .bridge-table--reveal .trick-card {
+        --cw: 2.2rem;
+        --ch: 3.1rem;
+    }
+}
+

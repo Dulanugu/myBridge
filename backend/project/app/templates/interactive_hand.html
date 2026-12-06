@@ -16,6 +16,15 @@
         </div>
         <div class="game-score" id="trick-counts-string">{{ trick_counts_string }}</div>
         {% if user.player and user.player.current_hand == hand %}
+            {% if can_swap_seats %}
+                <form method="post"
+                      action="{% url 'app:hand-swap-seats' hand.pk %}"
+                      class="m-0"
+                      onsubmit="return confirm('和搭档对调座位？换过去以后你打的是{{ swap_seat_label }}家那手牌。');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm">我坐{{ swap_seat_label }}家</button>
+                </form>
+            {% endif %}
             <form method="post"
                   action="{% url 'app:hand-leave' hand.pk %}"
                   class="game-leave m-0"

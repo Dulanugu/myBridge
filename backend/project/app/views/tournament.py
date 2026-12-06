@@ -21,6 +21,7 @@ from django.utils.safestring import SafeString
 from django.views.decorators.http import require_http_methods
 
 import app.director_laws
+import app.live_tables
 import app.models
 import app.models.board
 import app.models.official
@@ -220,17 +221,8 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "signup_table_count": (len(signed_up_pairs) + 1) // 2,
         "speed_things_up_button": "",
         "can_direct": viewer is not None and viewer.is_director,
+        "live_hands": app.live_tables.live_hand_rows(t, viewer),
         "scoreboard": t.final_scoreboard() if t.is_complete else None,
-        "live_hands": (
-            list(
-                t.hands()
-                .filter(is_complete=False, abandoned_because__isnull=True)
-                .select_related("board")
-                .order_by("table_display_number")
-            )
-            if getattr(request.user, "is_staff", False)
-            else []
-        ),
         "can_delete": not t.is_private
         and (
             bool(getattr(request.user, "is_staff", False))
@@ -512,6 +504,15 @@ def new_tournament_view(request: AuthedHttpRequest) -> HttpResponse:
         tournament=tournament, first_board_number=first_board, count=boards
     )
     tournament.save(update_fields=["board_deals"])
+
+    creator = getattr(request.user, "player", None)
+    if creator is not None and creator.partner is None:
+        # 建了比赛却报不了名，是这里最容易踩的坑：报名要求有搭档。给一个电脑搭档，
+        # 让人建完就能直接点「报名参赛」；真找到人之后可以再拆伙换掉。
+        bot = creator.create_synthetic_partner()
+        django_web_messages.info(
+            request, f"你还没有搭档，先给你配了电脑搭档「{bot.name}」，你俩现在可以直接报名。"
+        )
 
     django_web_messages.success(
         request, f"比赛「{tournament.short_string()}」建好了，可以报名了。"

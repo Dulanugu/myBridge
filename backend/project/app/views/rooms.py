@@ -25,6 +25,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+import app.live_tables
 import app.models
 import app.models.board
 import app.models.tournament
@@ -320,6 +321,7 @@ def room_view(request, code: str) -> HttpResponse:
         "is_started": is_started,
         "is_paused": tournament.is_paused,
         "hands": hands,
+        "live_hands": app.live_tables.live_hand_rows(tournament, viewer),
         "can_start": (
             not is_started
             and viewer_seat is not None

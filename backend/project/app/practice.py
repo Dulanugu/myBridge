@@ -25,8 +25,10 @@ from app.rules import Pass, Seat
 
 logger = logging.getLogger(__name__)
 
-# 练习局的有效期，够长了；只是为了让 Hand 的“比赛是否过期”检查不要炸。
-_PRACTICE_DEADLINE = timezone.timedelta(days=3650)
+# 练习局的有效期。一副牌而已，给三个小时绰绰有余；到期后时钟会把它结算掉，
+# 顺手把还指着它的座位（包括三个机器人）放出来。以前是 3650 天，等于永不过期，
+# 于是「关掉浏览器」的练习局会一直占着四个座位。
+_PRACTICE_DEADLINE = timezone.timedelta(hours=3)
 
 _MAX_BOT_STEPS = 200
 
@@ -56,16 +58,29 @@ def _free_seats(hand: app.models.Hand) -> None:
 
 
 def _tidy_finished_practice_hands() -> None:
-    """Unseat anybody left sitting at a practice hand that is over.
+    """Unseat anybody left sitting at a practice hand that is over -- or that stopped.
 
     A completed hand stops pointing its human at itself but leaves the three bots
     seated, so without this the players list fills up with robots that are
     "playing" hands finished hours ago.
+
+    A hand that was never finished counts too: closing the browser mid-hand used to
+    leave those three bots (and the human) seated forever, because nothing else ever
+    touches a practice hand again.
     """
-    finished = app.models.Hand.objects.filter(board__group=PRACTICE_GROUP).filter(
-        Q(is_complete=True) | Q(abandoned_because__isnull=False)
+    cutoff = timezone.now() - app.models.hand.STALE_HAND_AFTER
+    over = app.models.Hand.objects.filter(board__group=PRACTICE_GROUP).filter(
+        Q(is_complete=True)
+        | Q(abandoned_because__isnull=False)
+        | Q(last_action_time__lt=cutoff)
     )
-    app.models.Player.objects.filter(current_hand__in=finished).update(
+
+    # Mark the silent ones as abandoned so they stop showing up as "in progress".
+    for hand in over.filter(is_complete=False, abandoned_because__isnull=True):
+        hand.abandoned_because = "练习超时"
+        hand.save(update_fields=["abandoned_because"])
+
+    app.models.Player.objects.filter(current_hand__in=over).update(
         current_hand=None, random_state=None
     )
 
@@ -151,12 +166,19 @@ def create_practice_hand(
     _tidy_finished_practice_hands()
     if current is not None:
         player.refresh_from_db()
+        # The tidy above can be what released this seat, so `current` may be gone now.
         current = player.current_hand
-        if _is_practice_hand(current):
+        if current is None:
+            pass
+        elif _is_practice_hand(current):
             if not current.is_complete and not current.is_abandoned:
                 player.abandon_my_hand(reason="重新开一桌练习", advance_round=False)
             # 已经打完的练习局，另外三家还指着它，得一起腾出来。
             _free_seats(current)
+            player.refresh_from_db()
+        elif current.is_stale:
+            # Same trap as in tournament signup: a dead hand is holding the seat.
+            player.abandon_my_hand(reason="长时间无人出牌，自动离桌")
             player.refresh_from_db()
         elif not current.is_complete and not current.is_abandoned:
             raise PracticeUnavailable(current)
@@ -207,7 +229,9 @@ def advance_bots_for_tournament(tournament: app.models.Tournament) -> int:
 
     A tournament has a hand at each table, and the human is only at one of them: the
     other tables are all computers, and they need to play for the board to have a
-    result.  Finishing a board also deals the next one, so repeat until nobody moves.
+    result.  Every hand, not just the first one: with two tables, taking `.first()`
+    means a table whose turn belongs to a human blocks the other table forever.
+    Finishing a board also deals the next one, so repeat until nobody moves.
     """
     if tournament.play_completion_deadline_has_passed():
         # The clock is about to abandon these hands; playing them would raise.
@@ -233,6 +257,7 @@ def advance_bots_for_tournament(tournament: app.models.Tournament) -> int:
         moved_total += moved
         if moved == 0:
             break
+
     return moved_total
 
 

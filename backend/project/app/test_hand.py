@@ -228,6 +228,21 @@ def test_bidding_box_html_two_calls(usual_setup: Hand) -> None:
     assert len(disabled) == 38, f"{east} shouldn't be allowed to call at all"
 
 
+def test_buttons_can_only_be_pressed_once(usual_setup: Hand) -> None:
+    """Hammering a call used to send it again and again, once per click.
+
+    `data-once` + `hx-sync="this:drop"` makes the browser drop in-flight repeats.
+    """
+    h = usual_setup
+    caller = h.auction.allowed_caller()
+    assert caller is not None
+    player = Player.objects.get_by_name(caller.name)
+    bbc_html = _bidding_box_context_for_hand(as_viewed_by=player, hand=h)["bidding_box_buttons"]
+
+    assert 'data-once' in bbc_html
+    assert 'hx-sync="this:drop"' in bbc_html
+
+
 def test_current_trick(usual_setup: Hand) -> None:
     h = usual_setup
     # Nobody done played nothin'
