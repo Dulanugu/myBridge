@@ -462,6 +462,8 @@ def tournament_signup_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     assert viewer is not None
 
     t: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    if t.is_private:
+        return Forbid("私人房间靠房间号加入，不用报名。")
     try:
         t.sign_up_player_and_partner(viewer)
     except app.models.tournament.TournamentSignupError as e:
@@ -713,6 +715,9 @@ def tournament_start_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
         return Forbid("只有裁判或比赛创建者能开始比赛。")
 
     redirect_url = reverse("app:tournament", kwargs={"pk": pk})
+    if t.completed_at is not None:
+        django_web_messages.info(request, "这场比赛已经结束了，不能再开赛。")
+        return HttpResponseRedirect(redirect_url)
     if t.status() is not app.models.tournament.OpenForSignup and t.hands().exists():
         django_web_messages.info(request, "这场比赛已经开始了。")
         return HttpResponseRedirect(redirect_url)
@@ -725,9 +730,18 @@ def tournament_start_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
         django_web_messages.warning(request, "报名对数必须是偶数才能开始。")
         return HttpResponseRedirect(redirect_url)
 
+    previous_deadline = t.signup_deadline
     t.signup_deadline = timezone.now()
     t.save(update_fields=["signup_deadline"])
-    app.lifecycle.start_tournament(t)
+    try:
+        app.lifecycle.start_tournament(t)
+    except app.models.HandError as e:
+        # Somebody in the field is still playing elsewhere (typically a practice
+        # hand). Put the deadline back so this is not left half-started, and say so.
+        t.signup_deadline = previous_deadline
+        t.save(update_fields=["signup_deadline"])
+        django_web_messages.error(request, f"开不了赛：{e}")
+        return HttpResponseRedirect(redirect_url)
 
     viewer.refresh_from_db()
     if viewer.current_hand is not None:

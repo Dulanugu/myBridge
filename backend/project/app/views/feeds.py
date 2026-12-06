@@ -43,7 +43,12 @@ class CompletedTournamentsFeed(Feed):
 
     def items(self) -> list[app.models.Hand]:
         return list(
-            app.models.Hand.objects.filter(board__tournament__completed_at__isnull=False)
+            app.models.Hand.objects.filter(
+                board__tournament__completed_at__isnull=False,
+                # Private rooms are joined by invite code, not listed in the lobby;
+                # their results should not be broadcast to the world in this feed.
+                board__tournament__is_private=False,
+            )
             .select_related(
                 "board",
                 "board__tournament",

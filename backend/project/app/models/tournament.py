@@ -53,6 +53,10 @@ class DirectorCannotPlayError(TournamentSignupError):
     """裁判不参赛：这个角色在场边执法，不坐到桌子上去。"""
 
 
+class AlreadySignedUpElsewhereError(TournamentSignupError):
+    """Someone in the pair is already signed up for another unfinished event."""
+
+
 class NoPairs(Exception):
     pass
 
@@ -76,7 +80,7 @@ def new_room_code() -> str:
 WAKE_AT_LEAST_EVERY = datetime.timedelta(seconds=30)
 
 # 一场没人打的比赛要"很久"到什么程度才当成垃圾清掉。留一天，是为了不和
-# `_start_play`（报名截止就发牌）抢同一场。
+# `app.lifecycle.start_play`（报名截止就发牌）抢同一场。
 FORGOTTEN_TOURNAMENT_AFTER = datetime.timedelta(days=1)
 
 
@@ -104,6 +108,9 @@ def abandon_stale_hands(*, now: datetime.datetime | None = None) -> int:
             is_complete=False,
             abandoned_because__isnull=True,
             last_action_time__lt=cutoff,
+            # A paused tournament is deliberately frozen; do not abandon its hands
+            # just because nobody has clicked for half an hour.
+            board__tournament__paused_at__isnull=True,
         ).select_related("board", "board__tournament", *hand_attribute_names)
     )
     for hand in stale:
@@ -145,7 +152,7 @@ def close_forgotten_tournaments(*, now: datetime.datetime | None = None) -> dict
     * 练习局（`is_practice`）里牌全结束了 -> 同样 `maybe_complete()`，别再当比赛挂着。
 
     `FORGOTTEN_TOURNAMENT_AFTER` 是"很久"的定义：只有报名截止过去这么久的空壳才删，
-    免得和 `_start_play`（报名截止就开打）抢同一场。
+    免得和 `app.lifecycle.start_play`（报名截止就开打）抢同一场。
     """
     now = now or timezone.now()
     forgotten = now - FORGOTTEN_TOURNAMENT_AFTER
@@ -206,11 +213,11 @@ def release_stale_seat_pointers() -> int:
 
 
 def release_idle_robot_pairs() -> int:
-    """拆开"只为给某场比赛凑人数"、而现在谁都不需要的机器人搭档对。
+    """拆开现在谁都不需要的机器人搭档对。
 
-    合成玩家是成对签进比赛的（`create_synths_for`），比赛结束、签注删掉以后这对
-    搭档关系还留着，于是 `get_or_create_synthetic` 永远看不到它们（它只拣没有搭档
-    的），机器人池子就只涨不减。把没用的拆开，让它们回到池子里等下一场。
+    合成玩家常以搭档对出现（`Player.create_synthetic_partner`）。比赛结束、报名删掉
+    以后这对搭档关系还留着，于是 `get_or_create_synthetic` 永远看不到它们（它只拣
+    没有搭档的），机器人池子就只涨不减。把没用的拆开，让它们回到池子里等下一场。
 
     有牌局记录的不删（`Hand` 的座位外键是 CASCADE，删了会把牌局一起带走），只是
     不再占着"搭档"这个位置。
@@ -875,9 +882,16 @@ class Tournament(models.Model):
 
     def create_hands_for_round(self, *, zb_round_number: int) -> list[Hand]:
         rv: list[Hand] = []
+        # One lookup for the whole round rather than one per hand.  Only four-human
+        # events have anything here; everything else gets None and the movement seats
+        # the players.
+        seat_map = self.four_player_seat_map()
         for zb_table_number in range(self.get_movement().num_rounds):
             new_hand = app.models.Hand.objects.create_next_hand_at_table(
-                self, zb_table_number=zb_table_number, zb_round_number=zb_round_number
+                self,
+                zb_table_number=zb_table_number,
+                zb_round_number=zb_round_number,
+                seat_map=seat_map,
             )
             assert new_hand is not None
             rv.append(new_hand)
@@ -894,6 +908,16 @@ class Tournament(models.Model):
 
     def _cache_key(self) -> str:
         return f"tournament:{self.pk}"
+
+    def invalidate_movement_cache(self) -> None:
+        """Forget the cached movement.
+
+        Call this whenever the set of pairs can change (a signup, a withdrawal, a
+        broken partnership, or the signup deadline being pushed out): the cached
+        movement names particular players, and seating yesterday's pairs is worse
+        than rebuilding it.
+        """
+        cache.delete(self._cache_key())
 
     def _cache_set(self, value: app.utils.movements.Movement) -> None:
         assert_type(value, app.utils.movements.Movement)
@@ -1022,33 +1046,63 @@ class Tournament(models.Model):
                 f"，先去那一局点「离开牌桌」再报名"
             )
 
+        # Neither half of the pair may be signed up for another event that has not
+        # finished.  TournamentSignup.player is OneToOne, so the alternative is to
+        # silently yank somebody out of the other event -- which used to leave their
+        # old partner signed up alone there.
+        elsewhere = (
+            app.models.TournamentSignup.objects.filter(
+                player__in=(player, player.partner),
+                tournament__completed_at__isnull=True,
+            )
+            .exclude(tournament=self)
+            .select_related("player", "tournament")
+            .first()
+        )
+        if elsewhere is not None:
+            raise AlreadySignedUpElsewhereError(
+                f"{elsewhere.player.name} 还报名着第"
+                f"{elsewhere.tournament.display_number}场，先退出那场再报这场。"
+            )
+
         for p in (player, player.partner):
             su, created = app.models.TournamentSignup.objects.get_or_create(
                 defaults=dict(tournament=self), player=p
             )
-            # A player has at most one signup (TournamentSignup.player is
-            # OneToOne). If they had a leftover one -- e.g. for a tournament that
-            # has since finished (completed tournaments finished via the deadline
-            # path keep their signup rows) -- re-point it here rather than leaving
-            # them stuck enrolled nowhere useful.
+            # A leftover row for an event that has since finished is dead weight;
+            # re-point it here rather than leaving the player enrolled nowhere useful.
             if not created and su.tournament_id != self.pk:
                 su.tournament = self
                 su.save()
 
-    def signed_up_pairs(self) -> Generator[app.utils.movements.Pair]:
-        seen: set[PK] = set()
+        self.invalidate_movement_cache()
 
-        for p in (
+    def signed_up_pairs(self) -> Generator[app.utils.movements.Pair]:
+        """Every *complete* pair signed up for this tournament.
+
+        A pair only counts when both halves have a signup row here.  One partner
+        moving to another event (or an admin deleting a lone row) used to leave a
+        half-pair behind, and the movement would try to seat somebody who was no
+        longer signed up for this event at all.
+        """
+        players = list(
             self.signed_up_players()
             .select_related("user")
             .select_related("partner")
             .select_related("partner__user")
-        ):
-            if p.pk not in seen and p.partner.pk not in seen:
-                names = f"{p.name}, {p.partner.name}"
-                yield app.utils.movements.Pair(id_=[p.pk, p.partner.pk], names=names)
-                seen.add(p.pk)
-                seen.add(p.partner.pk)
+        )
+        signed_up = {p.pk for p in players}
+        seen: set[PK] = set()
+
+        for p in players:
+            if p.pk in seen:
+                continue
+            if p.partner is None or p.partner.pk not in signed_up:
+                logger.warning("%s 报了名，但搭档不在本场；跳过这对", p)
+                continue
+            names = f"{p.name}, {p.partner.name}"
+            yield app.utils.movements.Pair(id_=[p.pk, p.partner.pk], names=names)
+            seen.update({p.pk, p.partner.pk})
 
     def signed_up_players(self) -> models.QuerySet:
         from app.models import Player
@@ -1241,7 +1295,7 @@ class Tournament(models.Model):
                 self.save()
 
     def save(self, *args, **kwargs) -> None:
-        if self.is_complete:
+        if self.is_complete and self.pk is not None:
             if (victims := app.models.TournamentSignup.objects.filter(tournament=self)).exists():
                 logger.debug(
                     "Deleting %s because tournament #%s is complete", victims, self.display_number

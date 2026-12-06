@@ -127,6 +127,11 @@ urlpatterns = [
     path("player/<int:pk>/", player.player_detail_view, name="player"),
     path("player/<int:pk>/stats/", player.player_stats_view, name="player-stats"),
     path(
+        "player/invite/<int:pk>/respond/",
+        player.partnership_invite_respond_view,
+        name="partnership-invite-respond",
+    ),
+    path(
         "player/<int:pk>/bot-checkbox-toggle/", player.bot_checkbox_view, name="bot-checkbox-toggle"
     ),
     path(

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from django.contrib.auth import models as auth_models
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 import app.models.tournament
 import app.practice
@@ -251,6 +254,27 @@ def test_leaving_the_table_deletes_the_room() -> None:
     assert Player.objects.filter(pk__in=bot_pks).count() == len(bot_pks)
     alice.refresh_from_db()
     assert alice.current_hand_id is None
+
+
+@pytest.mark.django_db
+def test_a_room_will_not_re_seat_somebody_signed_up_elsewhere() -> None:
+    alice = _human_player("alice")
+    bob = _human_player("bob")
+    alice.partner_with(bob)
+    elsewhere = Tournament.objects.create(
+        signup_deadline=timezone.now() + datetime.timedelta(hours=1)
+    )
+    elsewhere.sign_up_player_and_partner(alice)
+
+    room = _create_room(alice)
+    for seat in ("E", "S", "W"):
+        assert _sit_bot(alice, room, seat) == 302
+
+    assert _start(room, alice) == 302
+
+    assert not room.hands().exists(), "re-seating must not silently withdraw them"
+    alice.refresh_from_db()
+    assert alice.partner == bob
 
 
 @pytest.mark.django_db
@@ -584,3 +608,31 @@ def test_again_keeps_the_board_settings() -> None:
     promoted = Tournament.objects.get(join_code=code)
     assert promoted.boards_per_round_per_table == 4
     assert promoted.first_board_number == 5
+
+
+@pytest.mark.django_db
+def test_starting_a_room_drops_signups_that_are_not_seated() -> None:
+    """Signups are how the room deals hands, not a side door into it.
+
+    A stray pair in the table (the old direct-signup hole) used to make the pair count
+    odd, and the room then silently waited forever instead of starting.
+    """
+    alice = _human_player("alice")
+    room = _create_room(alice)
+
+    eve = _human_player("eve")
+    frank = _human_player("frank")
+    eve.partner_with(frank)
+    TournamentSignup.objects.create(tournament=room, player=eve)
+    TournamentSignup.objects.create(tournament=room, player=frank)
+
+    for seat in ("E", "S", "W"):
+        assert _sit_bot(alice, room, seat) == 302
+
+    assert _start(room, alice) == 302
+
+    room.refresh_from_db()
+    assert room.hands().exists()
+    assert not TournamentSignup.objects.filter(
+        tournament=room, player__in=(eve, frank)
+    ).exists()

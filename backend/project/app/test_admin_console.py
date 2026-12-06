@@ -168,6 +168,27 @@ def test_the_tidy_sweep_dissolves_robot_pairs_nobody_needs() -> None:
 
 
 @pytest.mark.django_db
+def test_promoting_a_director_frees_both_room_seats() -> None:
+    """A referee does not play; leaving the partner's seat behind wedges the room."""
+    player = _a_player("room-promotee")
+    partner = _a_player("room-partner")
+    player.partner_with(partner)
+    room = app.models.Tournament.objects.create_private_room()
+    app.models.RoomSeat.objects.create(tournament=room, seat="N", player=player)
+    app.models.RoomSeat.objects.create(tournament=room, seat="S", player=partner)
+
+    client = Client()
+    client.force_login(_a_staff())
+    client.post(f"/console/player/{player.pk}/director/")
+
+    player.refresh_from_db()
+    assert player.is_director
+    assert not app.models.RoomSeat.objects.filter(
+        tournament=room, player__isnull=False
+    ).exists()
+
+
+@pytest.mark.django_db
 def test_a_practice_table_is_not_listed_as_a_tournament() -> None:
     """Each practice deal makes a Tournament; listing them filled the page with junk."""
     practice = app.models.Tournament.objects.create(is_practice=True, auto_play_after_seconds=60)

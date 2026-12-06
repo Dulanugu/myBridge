@@ -85,8 +85,17 @@ def console_toggle_director_view(request: HttpRequest, pk: int) -> HttpResponse:
             return redirect("app:console")
 
         pair = [player] + ([player.partner] if player.partner is not None else [])
-        dropped, _ = app.models.TournamentSignup.objects.filter(player__in=pair).delete()
-        app.models.RoomSeat.objects.filter(player=player).update(player=None)
+        signups = app.models.TournamentSignup.objects.filter(player__in=pair)
+        affected_tournament_pks = set(signups.values_list("tournament_id", flat=True))
+        dropped, _ = signups.delete()
+        # The pair list of every event those signups named just changed.
+        for old_tournament in app.models.Tournament.objects.filter(
+            pk__in=affected_tournament_pks
+        ):
+            old_tournament.invalidate_movement_cache()
+        # A director does not play, so neither half of the pair may keep a room seat:
+        # leaving the partner's seat behind would wedge that room at three people.
+        app.models.RoomSeat.objects.filter(player__in=pair).update(player=None)
 
         player.is_director = True
         player.save(update_fields=["is_director"])

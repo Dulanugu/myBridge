@@ -112,6 +112,11 @@ def _claim_seat(
         raise ValueError("没有这个座位。")
     if not app.permissions.may_play(player):
         raise ValueError("裁判不能上桌打牌；想打牌请先在管理台变回普通用户。")
+    hand = player.current_hand
+    if hand is not None and not hand.is_complete:
+        # A pointer at a *finished* hand is just a stale seat pointer (the clock
+        # clears those); only a hand still being played should block a seat.
+        raise ValueError("你还在另一局牌里；先离开那张牌桌再来这个房间。")
 
     _ensure_seat_rows(tournament)
     with transaction.atomic():
@@ -241,7 +246,10 @@ def room_join_view(request: AuthedHttpRequest) -> HttpResponse:
         if free is None:
             django_web_messages.warning(request, f"房间 {code} 已经坐满了。")
             return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
-        _claim_seat(tournament, player, free)
+        try:
+            _claim_seat(tournament, player, free)
+        except ValueError as e:
+            django_web_messages.warning(request, str(e))
 
     return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
@@ -423,9 +431,9 @@ def _apply_chosen_seats(
 def _spare_bot(tournament: app.models.Tournament) -> app.models.Player:
     """An idle synthetic player that is not already sitting at a table."""
     busy = set(
-        app.models.RoomSeat.objects.exclude(player__isnull=True).values_list(
-            "player_id", flat=True
-        )
+        app.models.RoomSeat.objects.filter(tournament__completed_at__isnull=True)
+        .exclude(player__isnull=True)
+        .values_list("player_id", flat=True)
     )
     spare = (
         app.models.Player.objects.filter(
@@ -539,9 +547,7 @@ def room_boards_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
         ]
     )
     # The movement caches the board layout; it has to be rebuilt with the new count.
-    from django.core.cache import cache
-
-    cache.delete(tournament._cache_key())
+    tournament.invalidate_movement_cache()
 
     return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
@@ -570,6 +576,37 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
 
     north, east, south, west = seats["N"], seats["E"], seats["S"], seats["W"]
     assert north is not None and east is not None and south is not None and west is not None
+
+    # A room's signups are an implementation detail, not a way in.  Clear any that
+    # do not belong to the four seats (leftovers from the old direct-signup bug, or
+    # from somebody poking the signup URL): otherwise they change the pair count and
+    # the room silently never starts.
+    occupant_pks = {north.pk, east.pk, south.pk, west.pk}
+    stale_signups = app.models.TournamentSignup.objects.filter(tournament=tournament).exclude(
+        player_id__in=occupant_pks
+    )
+    if stale_signups.exists():
+        stale_signups.delete()
+        tournament.invalidate_movement_cache()
+
+    # Re-pairing the seats must not quietly pull somebody out of another event:
+    # break_partnership() deletes their signups there.  Refuse, and say who.
+    for occupant in (north, east, south, west):
+        other_signup = (
+            app.models.TournamentSignup.objects.filter(
+                player=occupant, tournament__completed_at__isnull=True
+            )
+            .exclude(tournament=tournament)
+            .select_related("tournament")
+            .first()
+        )
+        if other_signup is not None:
+            django_web_messages.warning(
+                request,
+                f"{occupant.name} 还报名着第{other_signup.tournament.display_number}场，"
+                "先退出那场再开这个房间。",
+            )
+            return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
 
     tournament.total_boards_per_pair = tournament.boards_per_round_per_table
     tournament.board_deals = app.models.board.freeze_deals(
@@ -602,6 +639,7 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
     except (
         app.models.tournament.TournamentSignupError,
         app.models.PartnerException,
+        app.models.HandError,
     ) as e:
         django_web_messages.error(request, f"开赛失败：{e}")
         return HttpResponseRedirect(reverse("app:room", kwargs={"code": code}))
@@ -659,6 +697,11 @@ def room_again_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
                 first_board_number=tournament.first_board_number,
                 total_boards_per_pair=tournament.boards_per_round_per_table,
             )
+            # Keep whoever ran the previous round as the owner: creating the room with
+            # no owner would silently promote whichever member has the lowest pk.
+            if (owner := _owner_of(tournament)) is not None:
+                new_room.room_owner = owner
+                new_room.save(update_fields=["room_owner"])
             _ensure_seat_rows(new_room)
             for seat, occupant in seats.items():
                 _claim_seat(new_room, occupant, seat)

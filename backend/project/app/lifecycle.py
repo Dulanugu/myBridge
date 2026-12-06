@@ -42,6 +42,11 @@ def start_tournament(tour: app.models.Tournament, *, advance_bots: bool = True) 
     would otherwise be re-attributed to whoever moves into that seat.
     """
     with transaction.atomic():
+        if tour.completed_at is not None:
+            # A finished event keeps its record; never deal it new hands.
+            logger.debug("'%s' is complete; not starting it", tour)
+            return
+
         if tour.hands().exists():
             logger.debug("'%s' looks like it has hands already; bailing", tour)
             return
@@ -56,6 +61,9 @@ def start_tournament(tour: app.models.Tournament, *, advance_bots: bool = True) 
         if len(pairs) < 2 or len(pairs) % 2:
             tour.signup_deadline = timezone.now() + WAITING_FOR_OPPONENTS
             tour.save(update_fields=["signup_deadline"])
+            # We are reopening signups, so the cached movement (if somebody's page
+            # view built one) describes a field that no longer exists.
+            tour.invalidate_movement_cache()
             logger.info("%s has %d pair(s); waiting for another pair", tour, len(pairs))
             return
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 
 import pytest
+from django.contrib import auth
 from django.test import Client
 from django.urls import reverse
 
@@ -51,6 +52,7 @@ TWO_DEALS = f"""\
 
 
 def test_export_and_reparse_round_trips_the_deal(usual_setup: Hand) -> None:
+
     hand = usual_setup
     text = app.pbn.pbn_for_hand(hand)
 
@@ -152,15 +154,16 @@ def test_exporting_an_unfinished_hand_keeps_the_contract_without_a_result(
 
 
 @pytest.mark.django_db
-def test_a_hand_pbn_download_works_before_the_hand_is_complete(usual_setup: Hand) -> None:
+def test_a_hand_pbn_download_is_refused_while_the_hand_is_in_play(usual_setup: Hand) -> None:
     hand = set_auction_to(app.rules.Bid.deserialize("1N"), usual_setup)
+    assert not hand.is_complete
 
     c = Client()
     c.force_login(hand.North.user)
     response = c.get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
 
-    assert response.status_code == 200
-    assert '[Contract "1N"]' in response.content.decode()
+    assert response.status_code == 403
+    assert "[Deal" not in response.content.decode()
 
 
 def test_a_hand_pbn_download_respects_who_may_see_it(usual_setup: Hand) -> None:
@@ -169,12 +172,17 @@ def test_a_hand_pbn_download_respects_who_may_see_it(usual_setup: Hand) -> None:
     c.force_login(hand.North.user)
 
     response = c.get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
-    assert response.status_code == 200
-    assert response["Content-Type"].startswith("text/plain")
-    assert "[Deal \"N:" in response.content.decode()
+    assert response.status_code == 403
 
     anonymous = Client().get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
     assert anonymous.status_code == 403
+
+    staff = auth.models.User.objects.create_user("pbn-staff", is_staff=True)
+    c.force_login(staff)
+    response = c.get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("text/plain")
+    assert '[Deal "N:' in response.content.decode()
 
 
 @pytest.mark.django_db
@@ -252,3 +260,46 @@ def test_a_bad_import_says_so_and_creates_nothing(db: None) -> None:
     )
     assert response.status_code == 302
     assert not Board.objects.filter(tournament=tournament, group="P").exists()
+
+
+@pytest.mark.django_db
+def test_a_seated_player_may_not_export_the_whole_deal_mid_play() -> None:
+    """PBN carries all four hands; opening the table is not enough to export it."""
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    seated = Client()
+    seated.force_login(hand.North.user)
+    response = seated.get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
+    assert response.status_code == 403
+    assert "[Deal" not in response.content.decode()
+
+    assert Client().get(reverse("app:hand-pbn", kwargs={"pk": hand.pk})).status_code == 403
+
+    director = Player.objects.create(
+        user=auth.models.User.objects.create_user("pbn-director"), is_director=True
+    )
+    as_director = Client()
+    as_director.force_login(director.user)
+    response = as_director.get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
+    assert response.status_code == 200
+    assert "[Deal" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_exported_contract_tags_are_not_duplicated() -> None:
+    """The library writes one Contract/Result/Declarer trio; we must not add another.
+
+    Duplicates made our own importer read the library's `?` default instead of the
+    real value (it took the first occurrence).
+    """
+    tournament = create_a_tournament(stage="complete", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().filter(is_complete=True).first()
+    assert hand is not None
+
+    text = app.pbn.pbn_for_hand(hand)
+
+    assert text.count("[Contract ") == 1
+    assert text.count("[Result ") == 1
+    assert text.count("[Declarer ") == 1

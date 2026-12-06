@@ -43,6 +43,23 @@ def test_a_hand_nobody_touched_is_stale() -> None:
 
 
 @pytest.mark.django_db
+def test_a_paused_tournament_keeps_its_hands_even_when_idle() -> None:
+    """Pausing is "freeze play", not "abandon everything after 30 minutes"."""
+    tournament = create_a_tournament(
+        stage="playing", num_pairs=2, boards_per_round_per_table=1
+    )
+    hand = tournament.hands().first()
+    assert hand is not None
+    _idle(hand)
+
+    tournament.pause()
+
+    assert abandon_stale_hands() == 0
+    hand.refresh_from_db()
+    assert not hand.is_abandoned
+
+
+@pytest.mark.django_db
 def test_a_finished_hand_is_never_stale() -> None:
     tournament = create_a_tournament(stage="complete", num_pairs=2, boards_per_round_per_table=1)
     hand = tournament.hands().filter(is_complete=True).first()

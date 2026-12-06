@@ -36,36 +36,6 @@ class TournamentSignupManager(models.Manager):
             raise TooManySignups(msg)
         return super().create(**kwargs)
 
-    def create_synths_for(self, tour: Tournament):
-        from app.models import Player
-
-        for _ in range(2):
-            signed_up_pairs = list(tour.signed_up_pairs())
-
-            if len(signed_up_pairs) % 2 == 0:
-                logger.debug(
-                    f"{len(signed_up_pairs)=} is even, so there's no need to create any synthetic players."
-                )
-                break
-
-            logger.debug(
-                f"{len(signed_up_pairs)=} is odd, so we need one synthetic player partnership (i.e., two players)."
-            )
-            # Reuse idle (unpartnered) synthetic players if any are lying around,
-            # only minting brand-new ones as a last resort.  This keeps us from
-            # endlessly accumulating bots (and exhausting the name pool).
-            p1, _ = Player.objects.get_or_create_synthetic()
-            p2, _ = Player.objects.get_or_create_synthetic(pk=p1.pk)
-            p1.partner_with(p2)
-
-            for p in (p1, p2):
-                TournamentSignup.objects.create(tournament=tour, player=p)
-
-            logger.debug("Provided synths %s and %s for '%s'", p1, p2, tour)
-
-        assert len(signed_up_pairs) % 2 == 0
-        logger.debug("%d pairs are waiting", len(signed_up_pairs))
-
 
 class TournamentSignup(models.Model):
     objects = TournamentSignupManager()

@@ -234,7 +234,9 @@ directions described under **Deletion invariants** below.
 
 **`player.py`** (~630 lines)
 - Links User to Player (one-to-one), and tracks the player's current hand
-- Partnership management (`partner_with`, `break_partnership`)
+- Partnership management (`partner_with`, `break_partnership`). Pairing is mutual:
+  `PartnershipInvite` is created from the player page and the other player accepts or
+  declines; the only exception is a synthetic bot, which is partnered immediately.
 - Bot flags: `synthetic` (this player *is* a bot) and `allow_bot_to_play_for_me` (a human
   who has handed control over). `effective_allow_bot_to_play_for_me` also covers dummy,
   whose cards declarer plays.

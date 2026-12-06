@@ -116,6 +116,13 @@ def test_the_pbn_export_respects_the_delay(usual_setup: Hand) -> None:
     player = Client()
     player.force_login(hand.North.user)
     live = player.get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
+    assert live.status_code == 403, "a player may not export the whole deal mid-play"
+
+    # Staff have no Player and can watch any hand; they still get the live deal.
+    staff = auth_models.User.objects.create_user("pbn-staff", is_staff=True)
+    c.force_login(staff)
+    live = c.get(reverse("app:hand-pbn", kwargs={"pk": hand.pk}))
+    assert live.status_code == 200
     assert '[Contract "1N"]' in live.content.decode()
 
 

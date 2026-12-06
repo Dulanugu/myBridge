@@ -26,16 +26,29 @@ def _pbn_response(text: str, *, filename: str) -> HttpResponse:
 
 
 def hand_pbn_view(request: HttpRequest, pk: int) -> HttpResponse:
-    """下载一副牌的 PBN。和看牌用同一个可见性判断：看不见的牌不能导出。"""
+    """下载一副牌的 PBN。和看牌用同一个可见性判断：看不见的牌不能导出。
+
+    PBN 里带的是**整副发牌**，不是写信人自己那手。所以「能打开这张牌桌」还不够：
+    参与者在牌没打完时能看自己的牌，但不能把四家牌一起下载走。只有已经能看到
+    全部四家（比赛结束、裁判、管理员、或自己那副已打完）时才允许导出。
+    """
     hand: app.models.Hand = get_object_or_404(app.models.Hand, pk=pk)
     viewer = getattr(request.user, "player", None)
+    is_staff = bool(getattr(request.user, "is_staff", False))
 
-    access = app.visibility.hand_access(hand=hand, viewer=viewer)
-    if access.mode is app.visibility.HandViewMode.forbidden:
-        return Forbid(access.explanation)
+    if not is_staff:
+        access = app.visibility.hand_access(hand=hand, viewer=viewer)
+        if access.mode is app.visibility.HandViewMode.forbidden:
+            return Forbid(access.explanation)
 
-    # Same kibitz delay as the pages, so exporting is not a way around it.
-    app.kibitz.apply(hand=hand, viewer=viewer)
+        # Same kibitz delay as the pages, so exporting is not a way around it.
+        app.kibitz.apply(hand=hand, viewer=viewer)
+
+        if (
+            app.visibility.card_visibility_level(board=hand.board, viewer=viewer)
+            is not app.visibility.CardVisibility.everything
+        ):
+            return Forbid("这副牌还在进行中：四家牌打完（或由裁判/管理员导出）之前，不能下载 PBN。")
 
     return _pbn_response(app.pbn.pbn_for_hand(hand), filename=f"hand-{hand.pk}.pbn")
 

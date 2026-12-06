@@ -22,6 +22,8 @@ from django.db import models, transaction
 from endplay.parsers.pbn import Board as PBNBoard
 from endplay.parsers.pbn import Deal, Vul, dumps
 from endplay.parsers.pbn import Player as PBNPlayer
+from endplay.types import Contract as PBNContract
+from endplay.types import Denom, Penalty
 
 import app.models.common
 from app.rules import Card, Seat
@@ -49,6 +51,20 @@ _PBN_VULS = {
     (True, False): Vul.ns,
     (False, True): Vul.ew,
     (True, True): Vul.both,
+}
+
+_PBN_DENOMS = {
+    "S": Denom.spades,
+    "H": Denom.hearts,
+    "D": Denom.diamonds,
+    "C": Denom.clubs,
+    "N": Denom.nt,
+}
+
+_PBN_PENALTIES = {
+    "": Penalty.passed,
+    "X": Penalty.doubled,
+    "XX": Penalty.redoubled,
 }
 
 
@@ -89,14 +105,55 @@ def deal_string_from_board(board: app.models.Board) -> str:
     return "N:" + " ".join(hands)
 
 
+def _pbn_contract(hand: Hand) -> PBNContract | None:
+    """The result endplay's writer should put in Contract/Result/Declarer.
+
+    None means "not known yet", and the writer emits its own `?` tags.  We do not put
+    those three tags in `info` as well: that used to make every export carry each tag
+    twice, and a reader (ours included) takes the first occurrence, which was the `?`.
+    """
+    auction = hand.get_xscript().auction
+    contract = auction.status
+    if not getattr(auction, "found_contract", False):
+        return None
+    declarer = auction.declarer
+    if declarer is None:
+        return None
+
+    score = hand.final_score()
+    if score is None:
+        # The contract is settled but the hand is not: result unknown.
+        return None
+
+    bid = contract.bid
+    denom_letter = bid.serialize().upper()[-1]
+    denom = _PBN_DENOMS.get(denom_letter)
+    if denom is None:
+        return None
+    level = bid.level
+    declarer_is_ns = declarer.seat.value in ("N", "S")
+    tricks = score.north_south_tricks if declarer_is_ns else score.east_west_tricks
+    penalty = _PBN_PENALTIES.get(str(contract.multiplier or ""))
+    if penalty is None:
+        return None
+
+    return PBNContract(
+        level=level,
+        denom=denom,
+        declarer=_PBN_PLAYERS[declarer.seat.value],
+        penalty=penalty,
+        result=tricks - (level + 6),
+    )
+
+
 def _result_text(hand: Hand) -> tuple[str, str, str]:
     """(Contract, Result, Declarer) 三个 PBN 标签的值；没有定约就留空。"""
-    xscript = hand.get_xscript()
-    contract = xscript.auction.status
-    if not getattr(xscript.auction, "found_contract", False):
+    auction = hand.get_xscript().auction
+    contract = auction.status
+    if not getattr(auction, "found_contract", False):
         return "", "", ""
 
-    declarer = xscript.auction.declarer
+    declarer = auction.declarer
     if declarer is None:
         return "", "", ""
 
@@ -119,7 +176,7 @@ def pbn_for_hand(hand: Hand) -> str:
     pbn_board.vul = _PBN_VULS[(board.ns_vulnerable, board.ew_vulnerable)]
     pbn_board.board_num = board.display_number
 
-    contract, result, declarer = _result_text(hand)
+    pbn_board.contract = _pbn_contract(hand)
     pbn_board.info = {
         "Event": f"myBridge #{board.tournament.display_number}",
         "Site": "myBridge",
@@ -130,11 +187,28 @@ def pbn_for_hand(hand: Hand) -> str:
         "East": hand.East.name,
         "South": hand.South.name,
         "West": hand.West.name,
-        "Contract": contract,
-        "Result": result,
-        "Declarer": declarer,
     }
-    return dumps([pbn_board])
+
+    text = dumps([pbn_board])
+    if pbn_board.contract is not None:
+        return text
+
+    # No result was available, so endplay wrote its own Contract/Result/Declarer
+    # placeholders.  Replace them with ours, which may know the contract already.
+    contract, result, declarer = _result_text(hand)
+    if not (contract or declarer):
+        return text
+
+    placeholders = {'[Contract "?"]', '[Result "?"]', '[Declarer "?"]'}
+    lines = [line for line in text.splitlines() if line not in placeholders]
+    lines.extend(
+        [
+            f'[Contract "{contract}"]',
+            f'[Result "{result}"]',
+            f'[Declarer "{declarer}"]',
+        ]
+    )
+    return "\n".join(lines) + "\n"
 
 
 def pbn_for_tournament(tournament: Tournament) -> str:

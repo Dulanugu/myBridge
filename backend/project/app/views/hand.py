@@ -1181,27 +1181,27 @@ def hand_serialized_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
     preferred_type = request.get_preferred_type(["text/html", "application/json"])  # type: ignore [attr-defined]
 
     hand = app.models.Hand.objects.get_or_404(pk=pk)
+    viewer = _player_of(request)
 
     # The same gate as the HTML pages: whoever may not load the page may not have the
     # transcript either. Which of the two pages they'd have got doesn't matter here.
-    access = app.visibility.hand_access(hand=hand, viewer=_player_of(request))
+    access = app.visibility.hand_access(hand=hand, viewer=viewer)
     if access.mode is app.visibility.HandViewMode.forbidden:
         return Custom403(request, access.explanation)
 
-    app.kibitz.apply(hand=hand, viewer=_player_of(request))
+    app.kibitz.apply(hand=hand, viewer=viewer)
 
-    if not request.user.is_authenticated:
+    if viewer is None:
+        # Anonymous visitors only get this far for an event that is already over; so
+        # do staff accounts, which have no Player of their own.
         xscript = hand.get_xscript()
     else:
-        player = request.user.player
-        assert player is not None
-
-        match app.visibility.card_visibility_level(board=hand.board, viewer=player):
+        match app.visibility.card_visibility_level(board=hand.board, viewer=viewer):
             case app.visibility.CardVisibility.dummys_hand | app.visibility.CardVisibility.own_hand:
                 # Those two levels mean the player sat at *some* hand for this board.
                 # If it wasn't this one, they get nothing; the dispatcher above
                 # already turns that case away, but this does not depend on it.
-                seat = app.visibility.seat_of_viewer_at_hand(hand=hand, viewer=player)
+                seat = app.visibility.seat_of_viewer_at_hand(hand=hand, viewer=viewer)
                 if seat is None:
                     return Forbid("你没打过这局，所以看不到。")
                 xscript = hand.get_xscript().as_viewed_by(seat)
@@ -1296,8 +1296,8 @@ class HandListView(tables.SingleTableMixin, FilterView):
         qs = self.model.objects.select_related(
             "board", "board__tournament", *attribute_names, *amended_attr_names
         ).order_by("-board_id")
-        if played_by is not None:
-            qs = qs.filter(app.models.Hand.has_player(played_by))
+        if played_by is not None and played_by.isdigit():
+            qs = qs.filter(app.models.Hand.has_player(int(played_by)))
 
         # The list holds hands in every state, so let the viewer narrow it without
         # pretending "记录" means "finished".
@@ -1344,6 +1344,11 @@ def hand_xscript_updates_view(request, pk: PK, calls: int, plays: PK) -> HttpRes
 def open_access_toggle_view(request: AuthedHttpRequest, hand_pk: PK) -> HttpResponse:
     if settings.DEPLOYMENT_ENVIRONMENT == "production":
         return NotFound("没找到你要的内容。")
+
+    viewer = request.user.player
+    assert viewer is not None
+    if not app.permissions.is_director(viewer):
+        return Forbid("只有裁判能切换“明牌”调试开关。")
 
     hand: app.models.Hand = get_object_or_404(app.models.Hand, pk=hand_pk)
 
