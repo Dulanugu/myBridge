@@ -2,11 +2,13 @@
 
 import pytest
 from django.contrib.auth import models as auth_models
-from django.test import Client
+from django.test import Client, RequestFactory
 
 import app.models
 from app.bot_driver import advance_due_bots
+from app.channelmanager import MyChannelManager
 from app.live_tables import live_hand_rows
+from app.sse_channels import SSEChannels
 from app.testutils import create_a_tournament
 from app.visibility import HandViewMode, hand_access
 
@@ -170,3 +172,93 @@ def test_the_room_page_offers_the_watch_button_too() -> None:
     assert "正在打" not in body  # the room page has its own wording
     assert f"/hand/{hand.pk}/" in body
     assert "观战" in body
+
+
+@pytest.mark.django_db
+def test_whoever_may_watch_the_page_may_read_its_channel() -> None:
+    """观战页靠这一桌的 SSE 通道自己刷新，所以通道的许可必须跟页面一致。
+
+    以前这里只允许"在这桌打过这副牌的人"，于是裁判、管理员、观众虽然能打开页面，
+    却订阅不到任何东西，只能自己按刷新。
+    """
+    manager = MyChannelManager()
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+    channel = SSEChannels.table_html(hand.pk)
+
+    # 单桌：外人可以旁观（页面允许），通道也就允许。
+    tournament.kibitz_delay_seconds = 0
+    tournament.save(update_fields=["kibitz_delay_seconds"])
+    hand.refresh_from_db()
+    assert manager.can_read_channel(_spectator("watcher").user, channel)
+
+    # 两桌且没有观战延迟：页面不让看，通道也不给。
+    busy = create_a_tournament(stage="playing", num_pairs=4, boards_per_round_per_table=1)
+    busy.kibitz_delay_seconds = 0
+    busy.save(update_fields=["kibitz_delay_seconds"])
+    hidden = busy.hands().first()
+    assert hidden is not None
+    assert not manager.can_read_channel(_spectator("nosy").user, SSEChannels.table_html(hidden.pk))
+
+    # 有观战延迟就又能看了（页面看到的是延迟后的牌局）。
+    busy.kibitz_delay_seconds = 30
+    busy.save(update_fields=["kibitz_delay_seconds"])
+    assert manager.can_read_channel(_spectator("kibitzer").user, SSEChannels.table_html(hidden.pk))
+
+
+@pytest.mark.django_db
+def test_a_referee_reads_the_channel_of_a_hand_he_never_played() -> None:
+    tournament = create_a_tournament(stage="playing", num_pairs=4, boards_per_round_per_table=1)
+    tournament.kibitz_delay_seconds = 0
+    tournament.save(update_fields=["kibitz_delay_seconds"])
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    director = _spectator("channel_dir")
+    director.is_director = True
+    director.save()
+
+    assert MyChannelManager().can_read_channel(director.user, SSEChannels.table_html(hand.pk))
+
+
+@pytest.mark.django_db
+def test_the_administrator_account_reads_the_channel_without_a_player() -> None:
+    """管理员账号没有 Player，但页面允许他看任何一局，所以通道也放开。"""
+    tournament = create_a_tournament(stage="playing", num_pairs=4, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+    user = auth_models.User.objects.create_user("admin_no_player", is_staff=True)
+    assert getattr(user, "player", None) is None
+
+    manager = MyChannelManager()
+    channel = SSEChannels.table_html(hand.pk)
+    assert manager.can_read_channel(user, channel)
+
+    request = RequestFactory().get(f"/events/all/?hand={hand.pk}")
+    request.user = user
+    assert channel in manager.get_channels_for_request(request, {})
+
+
+@pytest.mark.django_db
+def test_the_live_fragment_follows_the_same_rule_as_the_page() -> None:
+    """`/hand/<pk>/live/` 是 htmx 换内容用的，不能成为绕过权限的后门。"""
+    tournament = create_a_tournament(stage="playing", num_pairs=4, boards_per_round_per_table=1)
+    tournament.kibitz_delay_seconds = 0
+    tournament.save(update_fields=["kibitz_delay_seconds"])
+    hand = tournament.hands().first()
+    assert hand is not None
+
+    client = Client()
+    client.force_login(_spectator("fragment_nosy").user)
+    assert client.get(f"/hand/{hand.pk}/live/").status_code == 403
+
+    tournament.kibitz_delay_seconds = 30
+    tournament.save(update_fields=["kibitz_delay_seconds"])
+    assert client.get(f"/hand/{hand.pk}/live/").status_code == 200
+
+    director = _spectator("fragment_dir")
+    director.is_director = True
+    director.save()
+    client.force_login(director.user)
+    assert client.get(f"/hand/{hand.pk}/live/").status_code == 200

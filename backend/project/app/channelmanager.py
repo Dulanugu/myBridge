@@ -11,6 +11,11 @@ from . import models
 logger = logging.getLogger(__name__)
 
 
+def _is_staff(user: UserMitPlaya) -> bool:
+    """Is this the administrator account (or any staff user) rather than a player?"""
+    return not isinstance(user, models.Player) and bool(getattr(user, "is_staff", False))
+
+
 class MyChannelManager(DefaultChannelManager):
     def get_channels_for_request(self, request, view_kwargs):
         """Decide what `/events/all/` carries for the viewer who asked.
@@ -40,13 +45,15 @@ class MyChannelManager(DefaultChannelManager):
             return super().get_channels_for_request(request, view_kwargs)
 
         player = getattr(request.user, "player", None)
-        if player is None:
+        if player is None and not _is_staff(request.user):
             return set()
 
-        channels = {
-            SSEChannels.player_html_hand(player.pk),
-            SSEChannels.player_bot_checkbox(player.pk),
-        }
+        channels: set[str] = set()
+        if player is not None:
+            channels = {
+                SSEChannels.player_html_hand(player.pk),
+                SSEChannels.player_bot_checkbox(player.pk),
+            }
 
         # The hand being viewed isn't necessarily the viewer's current one, and the chat
         # partner isn't derivable from the viewer either, so pages pass both in.
@@ -83,35 +90,44 @@ class MyChannelManager(DefaultChannelManager):
         player: models.Player | None
         if isinstance(user, models.Player):
             player = user
-        elif (player := getattr(user, "player", None)) is None:
-            # logger.warning(f"False 'cuz {player=} is None")
-            return False
+        else:
+            player = getattr(user, "player", None)
 
-        # player-to-player messages are private.
-        if (player_pks := models.Message.player_pks_from_channel_name(channel)) is not None:
-            rv = player.pk in player_pks
-            # logger.warning(f"{player.name=} ({player_pks=}) => {rv=}")
-            return rv
+        # 管理员账号没有 Player，但页面允许 staff 看任何一局（见
+        # `hand_dispatch_view`），所以事件通道也得跟着放开，否则那一页只能靠手动刷新。
+        is_staff = _is_staff(user)
 
-        # system-to-player HTML messages are similarly private.
-        if (player_pk := models.Player.player_pk_from_event_HTML_hand_channel(channel)) is not None:
-            rv = player_pk == player.pk
-            # logger.warning(f"{player.name=} ({player_pk=}) => {rv=}")
-            return rv
+        if player is not None:
+            # player-to-player messages are private.
+            if (player_pks := models.Message.player_pks_from_channel_name(channel)) is not None:
+                rv = player.pk in player_pks
+                # logger.warning(f"{player.name=} ({player_pks=}) => {rv=}")
+                return rv
 
-        # system-to-player JSON messages are similarly private.
-        if (player_pk := models.Player.player_pk_from_event_JSON_hand_channel(channel)) is not None:
-            rv = player_pk == player.pk
-            # logger.warning(f"{player.name=} ({player_pk=}) => {rv=}")
-            return rv
+            # system-to-player HTML messages are similarly private.
+            if (player_pk := models.Player.player_pk_from_event_HTML_hand_channel(channel)) is not None:
+                rv = player_pk == player.pk
+                # logger.warning(f"{player.name=} ({player_pk=}) => {rv=}")
+                return rv
 
-        # Bot checkbox updates are private to the player.
-        if (player_pk := models.Player.player_pk_from_bot_checkbox_channel(channel)) is not None:
-            rv = player_pk == player.pk
-            return rv
+            # system-to-player JSON messages are similarly private.
+            if (player_pk := models.Player.player_pk_from_event_JSON_hand_channel(channel)) is not None:
+                rv = player_pk == player.pk
+                # logger.warning(f"{player.name=} ({player_pk=}) => {rv=}")
+                return rv
 
-        # "table" messages are visible to those currently playing the table, as well as those who have played it in the
-        # past.
+            # Bot checkbox updates are private to the player.
+            if (player_pk := models.Player.player_pk_from_bot_checkbox_channel(channel)) is not None:
+                rv = player_pk == player.pk
+                return rv
+
+        # "table" messages are visible to whoever may load that hand's page.  It has to
+        # mean the same thing here as it does there, because the read-only page
+        # refreshes itself off this channel: a referee, an administrator or a kibitzer
+        # who is allowed to watch the hand but was never seated at it used to be denied
+        # the channel, so their page only ever changed when they reloaded it by hand.
+        # `app.visibility.hand_access` is the single answer to "may this viewer load
+        # this hand"; ask it instead of guessing.
         if (hand_pk := models.Hand.hand_pk_from_event_table_html_channel(channel)) is not None:
             try:
                 hand = models.Hand.objects.get(pk=hand_pk)
@@ -119,7 +135,21 @@ class MyChannelManager(DefaultChannelManager):
                 logger.info("Hand %s does not exist => False", hand_pk)
                 return False
 
-            return player.hand_at_which_we_played_board(hand.board) is not None
+            if player is None:
+                return is_staff
+
+            if player.hand_at_which_we_played_board(hand.board) is not None:
+                return True
+
+            if is_staff:
+                return True
+
+            from app import visibility  # local: it imports models itself
+
+            return (
+                visibility.hand_access(hand=hand, viewer=player).mode
+                is not visibility.HandViewMode.forbidden
+            )
 
         # Global channels: no per-viewer content, so any logged-in player may read them.
         # Nothing publishes to `all-tables` today; it keeps its endpoint and its place
@@ -132,5 +162,9 @@ class MyChannelManager(DefaultChannelManager):
         # came from the URLconf, and stopped holding when /events/all/ began building
         # channel names from query parameters: a malformed name reached here, matched no
         # pattern above, and was allowed.  Twice.
-        logger.warning("Denying unrecognised channel %r for %s", channel, player.name)
+        logger.warning(
+            "Denying unrecognised channel %r for %s",
+            channel,
+            player.name if player is not None else "a user with no player",
+        )
         return False

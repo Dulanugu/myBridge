@@ -820,7 +820,7 @@ def _next_hand_url(hand: app.models.Hand, viewer: app.models.Player | None) -> s
     return reverse("app:hand-dispatch", kwargs={"pk": nxt.pk})
 
 
-def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand) -> HttpResponse:
+def _read_only_context(request: AuthedHttpRequest, hand: app.models.Hand) -> dict[str, Any]:
     xscript = hand.get_xscript()
     a = xscript.auction
     c = a.status
@@ -891,10 +891,38 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
         hand=hand, may_seat=viewer is not None and viewer.is_director
     )
 
+    return context
+
+
+def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand) -> HttpResponse:
     return TemplateResponse(
         request,
         "read-only_hand.html",
-        context=context,
+        context=_read_only_context(request, hand),
+    )
+
+
+@require_http_methods(["GET"])
+def hand_live_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """只读页里"会变的那一块"，给 SSE 事件用的。
+
+    裁判/观众看的页面没有选手那种逐块推送，所以收到这一桌的 `table` 事件时，用 htmx
+    把整块内容重新取一遍——叫牌、这一墩、四家手牌、比分全在这一块里，一次换完，不
+    用刷新页面。观战延迟仍然生效（`app.kibitz.apply` 会按观众身份截断牌谱）。
+    """
+    hand: app.models.Hand = app.models.Hand.objects.get_or_404(pk=pk)
+    viewer = _player_of(request)
+
+    if not getattr(request.user, "is_staff", False):
+        access = app.visibility.hand_access(hand=hand, viewer=viewer)
+        if access.mode is app.visibility.HandViewMode.forbidden:
+            return Forbid(access.explanation)
+
+    app.kibitz.apply(hand=hand, viewer=viewer)
+    return TemplateResponse(
+        request,
+        "read-only-body.html",
+        context=_read_only_context(request, hand),
     )
 
 
