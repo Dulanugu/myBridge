@@ -13,6 +13,7 @@ from django.template.response import TemplateResponse
 from django.urls import reverse
 
 import app.models
+import app.permissions
 import app.readers
 from app.models.types import PK
 
@@ -43,17 +44,9 @@ def board_archive_view(request: HttpRequest, pk: PK) -> HttpResponse:
     )
 
 
-def _may_manage_boards(request: HttpRequest) -> bool:
-    """Admins (staff) and directors (Player.is_director) may manage the board pool."""
-    if getattr(request.user, "is_staff", False):
-        return True
-    player = getattr(request.user, "player", None)
-    return player is not None and player.is_director
-
-
 def board_manage_view(request: HttpRequest) -> HttpResponse:
     """牌副管理：裁判或管理员生成、查看、删除比赛用的预发牌。"""
-    if not _may_manage_boards(request):
+    if not app.permissions.may_manage_boards(request.user):
         return HttpResponseForbidden("只有裁判或管理员可以管理牌副。")
 
     if request.method == "POST":

@@ -22,6 +22,7 @@ from django.template.response import TemplateResponse
 from django.views.decorators.http import require_http_methods
 
 import app.models
+import app.permissions
 from app.models import Player
 from app.views import Forbid
 
@@ -33,7 +34,7 @@ def admin_required(view_function):
 
     @functools.wraps(view_function)
     def wrapper(request: HttpRequest, *args, **kwargs):
-        if not getattr(request.user, "is_staff", False):
+        if not app.permissions.is_admin(request.user):
             return Forbid("这是管理员的管理台，裁判请用比赛页里的「裁判台」。")
         return view_function(request, *args, **kwargs)
 

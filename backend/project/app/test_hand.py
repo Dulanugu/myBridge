@@ -469,6 +469,26 @@ def test_creating_a_hand_still_seats_its_players(db: None) -> None:
         assert set(seated) == set(hand_.players())
 
 
+def test_deleting_a_hand_clears_the_seat_instead_of_the_account(db: None) -> None:
+    """A Hand is a transient row; the people at it are accounts and must survive.
+
+    `Player.current_hand` is SET_NULL for exactly this reason.  It used to be CASCADE,
+    so deleting a tournament (from the admin page, a room teardown, a purge) cascaded
+    through the hands and deleted the players sitting there -- which is to say, their
+    accounts.
+    """
+    tournament = create_a_tournament(stage="playing", boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+    seated_pks = {p.pk for p in Player.objects.filter(current_hand=hand)}
+    assert len(seated_pks) == 4
+
+    hand.delete()
+
+    assert Player.objects.filter(pk__in=seated_pks).count() == 4
+    assert not Player.objects.filter(pk__in=seated_pks, current_hand__isnull=False).exists()
+
+
 def test_is_abandoned_splitsville(usual_setup: Hand, everybodys_password: str) -> None:
     assert Hand.objects.count() > 0
 

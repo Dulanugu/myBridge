@@ -18,6 +18,7 @@ import app.views.hand
 import app.views.misc
 import app.views.table.details
 import app.views.tournament
+from app.lifecycle import start_tournament
 from app.models import (
     Board,
     Hand,
@@ -488,7 +489,7 @@ def test_a_player_leaving_ends_and_settles_the_tournament(
     tournament = Tournament.objects.get()
     tournament.signup_deadline = now() - datetime.timedelta(seconds=10)
     tournament.save(update_fields=["signup_deadline"])
-    app.models.tournament._do_signup_expired_stuff(tournament)
+    start_tournament(tournament)
     tournament.refresh_from_db()
 
     hand = tournament.hands().first()
@@ -529,7 +530,7 @@ def test_one_pair_alone_gets_no_computer_opponents(
     open_tournament.signup_deadline = now() - datetime.timedelta(seconds=10)
     open_tournament.save(update_fields=["signup_deadline"])
 
-    app.models.tournament._do_signup_expired_stuff(open_tournament)
+    start_tournament(open_tournament)
 
     open_tournament.refresh_from_db()
     assert TournamentSignup.objects.count() == 2
@@ -889,7 +890,7 @@ def test_an_odd_number_of_pairs_waits_for_another_pair(nobody_seated: None) -> N
     pairs_before = len(list(open_tournament.signed_up_pairs()))
     assert pairs_before % 2 == 1
 
-    app.models.tournament._do_signup_expired_stuff(open_tournament)
+    start_tournament(open_tournament)
 
     open_tournament.refresh_from_db()
     assert not open_tournament.hands().exists()
@@ -1015,8 +1016,6 @@ def test_bots_start_playing_when_a_human_is_in_the_event(
     db: None, everybodys_password: str
 ) -> None:
     """The first seat on turn is often a computer; nobody else will kick it."""
-    import app.models.tournament
-
     user = auth.models.User.objects.create_user("some_human", password=".")
     human = Player.objects.create(user=user)
     human.create_synthetic_partner()
@@ -1033,7 +1032,7 @@ def test_bots_start_playing_when_a_human_is_in_the_event(
     tournament.signup_deadline = now() - datetime.timedelta(minutes=1)
     tournament.save(update_fields=["signup_deadline"])
 
-    app.models.tournament._do_signup_expired_stuff(tournament)
+    start_tournament(tournament)
 
     tournament.refresh_from_db()
     hands = list(tournament.hands())

@@ -249,6 +249,8 @@ def test_leaving_the_table_deletes_the_room() -> None:
     assert not Tournament.objects.filter(pk=room.pk).exists()
     # Deleting the room must not take the accounts of the people who were in it.
     assert Player.objects.filter(pk__in=bot_pks).count() == len(bot_pks)
+    alice.refresh_from_db()
+    assert alice.current_hand_id is None
 
 
 @pytest.mark.django_db

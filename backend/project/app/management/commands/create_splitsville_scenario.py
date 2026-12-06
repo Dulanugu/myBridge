@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import datetime
 
+from app.lifecycle import start_tournament
 from app.models import Hand, Player, Tournament
-from app.models.tournament import _do_signup_expired_stuff
 from app.rules import Bid, Pass
 from django.contrib import auth
 from django.core.management.base import BaseCommand, CommandError
@@ -90,7 +90,7 @@ class Command(BaseCommand):
             # Signups have to be open to accept anybody and closed to deal any boards.
             tour.signup_deadline = timezone.now() - datetime.timedelta(seconds=10)
             tour.save()
-            _do_signup_expired_stuff(tour)
+            start_tournament(tour)
 
         movement = tour.get_movement()
         num_tables = len(movement.table_settings_by_zb_table_number)
