@@ -214,12 +214,12 @@ def test_the_public_tournament_page_redirects_a_private_room_to_the_room() -> No
 
 
 @pytest.mark.django_db
-def test_private_rooms_cannot_use_the_public_early_start() -> None:
+def test_private_rooms_cannot_use_the_public_start_button() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)
 
     response = _client_for(alice).post(
-        reverse("app:tournament-void-signup-deadline", kwargs={"pk": room.pk})
+        reverse("app:tournament-start", kwargs={"pk": room.pk})
     )
     assert response.status_code == 403
     assert not room.hands().exists()

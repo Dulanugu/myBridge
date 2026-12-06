@@ -64,10 +64,11 @@ from .views.tournament import (
     new_tournament_view,
     tournament_delete_view,
     tournament_list_view,
+    tournament_seat_view,
     tournament_signup_view,
+    tournament_start_view,
     tournament_state_view,
     tournament_view,
-    tournament_void_signup_deadline_view,
 )
 
 app_name = "app"
@@ -173,14 +174,19 @@ urlpatterns = [
     path("tournaments.rss/", CompletedTournamentsFeed(), name="tournaments-rss"),
     path("tournament/", tournament_list_view, name="tournament-list"),
     path("tournament/<int:pk>/", tournament_view, name="tournament"),
+    path(
+        "tournament/<int:pk>/seat/<str:seat>/",
+        tournament_seat_view,
+        name="tournament-seat",
+    ),
     path("tournament/signup/<int:pk>/", tournament_signup_view, name="tournament-signup"),
     path("tournament/<int:pk>/state/", tournament_state_view, name="tournament-state"),
     path("tournament/<int:pk>/delete/", tournament_delete_view, name="tournament-delete"),
     path("tournament/new/", new_tournament_view, name="new-tournament"),
     path(
-        "tournament/void-signup-deadline/<int:pk>",
-        tournament_void_signup_deadline_view,
-        name="tournament-void-signup-deadline",
+        "tournament/<int:pk>/start/",
+        tournament_start_view,
+        name="tournament-start",
     ),
     path(
         "tournament/<int:pk>/director/",

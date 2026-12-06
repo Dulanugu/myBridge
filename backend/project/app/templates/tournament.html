@@ -44,13 +44,20 @@
                     {{ button }}
                 </form>
             {% endif %}
-            {% if speed_things_up_button %}
-                <form action="{% url 'app:tournament-void-signup-deadline' pk=tournament.pk %}"
+            {% if signup_hint %}
+                <p class="page-sub mb-0 align-self-center">{{ signup_hint }}</p>
+            {% endif %}
+            {% if can_start %}
+                <form action="{% url 'app:tournament-start' pk=tournament.pk %}"
                       method="post"
-                      class="m-0">
+                      class="m-0"
+                      onsubmit="return confirm('开始比赛？开始后不再接受报名。')">
                     {% csrf_token %}
-                    {{ speed_things_up_button }}
+                    <button class="btn btn-primary" type="submit">开始比赛</button>
                 </form>
+            {% endif %}
+            {% if start_hint %}
+                <p class="page-sub mb-0 align-self-center">{{ start_hint }}</p>
             {% endif %}
             {% if can_delete %}
                 <form action="{% url 'app:tournament-delete' pk=tournament.pk %}"
@@ -80,6 +87,38 @@
             · 每副节奏 {{ tournament.tempo_seconds }} 秒
         </p>
     </section>
+
+    {% if seat_rows %}
+        <section class="panel">
+            <div class="panel-title">
+                座位
+                <span class="room-count">4 人 · 1 桌</span>
+            </div>
+            <div class="room-table">
+                <div class="room-table-felt">
+                    <div class="room-table-hint">第 1 桌<small>北+南 对 东+西</small></div>
+                </div>
+                {% for row in seat_rows %}
+                    <div class="room-table-seat room-table-seat--{{ row.seat }}{% if row.is_mine %} room-table-seat--mine{% endif %}">
+                        <div class="room-table-seat-label">{{ row.label }}</div>
+                        <div class="room-table-seat-name">{{ row.player.name }}</div>
+                        {% if row.is_mine %}<span class="pill">你</span>{% endif %}
+                        {% if row.can_take %}
+                            <div class="room-table-seat-actions">
+                                <form method="post"
+                                      action="{% url 'app:tournament-seat' pk=tournament.pk seat=row.seat %}"
+                                      class="m-0">
+                                    {% csrf_token %}
+                                    <button class="btn btn-xs btn-outline-secondary" type="submit">{{ row.action }}</button>
+                                </form>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            <p class="page-sub mt-2 mb-0">开赛前可以换座位；北+南是一对，东+西是一对。开赛后按这里的座位发牌。</p>
+        </section>
+    {% endif %}
 
     {% if live_hands %}
         <section class="panel">
@@ -181,12 +220,12 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {% for signup in signed_up_players %}
+                        {% for row in signed_up_pair_rows %}
                             <tr>
-                                <td>{{ signup.player|sedate_link:user }}</td>
+                                <td>{{ row.player|sedate_link:user }}</td>
                                 <td>
-                                    {% if signup.player.partner %}
-                                        {{ signup.player.partner|sedate_link:user }}
+                                    {% if row.partner %}
+                                        {{ row.partner|sedate_link:user }}
                                     {% else %}
                                         <span class="pill pill--muted">还没搭档</span>
                                     {% endif %}

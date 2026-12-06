@@ -137,10 +137,22 @@ class HandManager(models.Manager):
         ew = q.ew
         n_k, s_k = ns.id_
         e_k, w_k = ew.id_
-        North = Player.objects.get(pk=n_k)
-        East = Player.objects.get(pk=e_k)
-        South = Player.objects.get(pk=s_k)
-        West = Player.objects.get(pk=w_k)
+
+        # A four-human event may have picked its own seats (see
+        # Tournament.four_player_seat_map); honor that when the quartet is exactly
+        # those four.  Anything else -- more pairs, or an event nobody picked seats
+        # in -- is seated by the movement, as always.
+        by_pk = {pk: Player.objects.get(pk=pk) for pk in (n_k, e_k, s_k, w_k)}
+        seat_map = board.tournament.four_player_seat_map()
+        if seat_map is not None and {p.pk for p in seat_map.values()} == set(by_pk):
+            North, East, South, West = (
+                seat_map["N"],
+                seat_map["E"],
+                seat_map["S"],
+                seat_map["W"],
+            )
+        else:
+            North, East, South, West = by_pk[n_k], by_pk[e_k], by_pk[s_k], by_pk[w_k]
 
         seating = dict(
             board=board,

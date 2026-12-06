@@ -55,6 +55,10 @@ class NoPairs(Exception):
 
 WAY_DISTANT_PLAY_COMPLETION_DEADLINE = datetime.datetime.max.replace(tzinfo=datetime.UTC)
 
+# How long a tournament that cannot start yet waits before the clock looks again.
+# One pair is not a game, and no computer pair is invented to make one.
+WAITING_FOR_OPPONENTS = datetime.timedelta(minutes=10)
+
 # 房间邀请码。去掉了容易看错的 0/O、1/I，只有 32 个字符。
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 6
@@ -79,7 +83,16 @@ def _do_signup_expired_stuff(tour: "Tournament") -> None:
             tour.delete()
             return
 
-        TournamentSignup.objects.create_synths_for(tour)
+        pairs = list(tour.signed_up_pairs())
+        if len(pairs) < 2 or len(pairs) % 2:
+            # Nobody invents computer pairs to fill an empty chair.  One pair, or an
+            # odd number of them, is not a game: wait for another pair rather than
+            # leave the tournament half-started with a phantom at the table.
+            tour.signup_deadline = timezone.now() + WAITING_FOR_OPPONENTS
+            tour.save(update_fields=["signup_deadline"])
+            logger.info("%s has %d pair(s); waiting for another pair", tour, len(pairs))
+            return
+
         tour.create_hands_for_round(zb_round_number=0)
         assert tour.hands().count() == tour.get_movement().num_rounds, (
             f"Oy! {tour.hands().count()=} != {tour.get_movement().num_rounds=}"
@@ -296,10 +309,15 @@ def advance_expired_tournaments() -> datetime.datetime:
     for tour in Tournament.objects.incompletes().filter(
         signup_deadline__isnull=False, paused_at__isnull=True
     ):
-        if tour.play_completion_deadline_has_passed():
-            _finish_play(tour)
-        elif tour.signup_deadline_has_passed():
-            _start_play(tour)
+        try:
+            if tour.play_completion_deadline_has_passed():
+                _finish_play(tour)
+            elif tour.signup_deadline_has_passed():
+                _start_play(tour)
+        except Exception:
+            # One broken event (a stale signup, a player parked at an old hand)
+            # must not take the clock loop down for every other event.
+            logger.exception("could not advance %s", tour)
 
     # Before deciding when to look again: a hand nobody has touched for half an hour
     # holds four seats, and those seats block signups for unrelated tournaments.
@@ -345,8 +363,7 @@ def _start_play(tour: Tournament) -> None:
     # There's no column to claim here: play_completion_deadline can't be computed until
     # the movement exists, which needs the hands.  So we let the database refuse the
     # duplicate -- Hand is unique on (board, table_display_number) -- and because
-    # _do_signup_expired_stuff is one transaction, the loser's synthetic players roll
-    # back along with its hands.  The loser wastes work; it doesn't corrupt anything.
+    # _do_signup_expired_stuff is one transaction, the loser's work rolls back.
     try:
         _do_signup_expired_stuff(tour)
     except IntegrityError:
@@ -972,12 +989,6 @@ class Tournament(models.Model):
                 assert self.signup_deadline_has_passed(), (
                     f"t#{self.display_number}: Cannot create a movement until the signup deadline ({self.signup_deadline}) has passed"
                 )
-                # Pad an odd number of pairs with a synthetic partnership so the
-                # movement never needs a phantom.  _do_signup_expired_stuff does this
-                # too, but the clock may not have got to this tournament yet, so a page
-                # view can reach here first -- and a phantom would otherwise trip the
-                # assertion below.
-                TournamentSignup.objects.create_synths_for(self)
                 pairs = list(self.signed_up_pairs())
                 logger.debug(f"signed_up_pairs => {pairs=}")
 
@@ -1118,6 +1129,57 @@ class Tournament(models.Model):
                 "player", flat=True
             )
         )
+
+    def signed_up_pair_players(self) -> list[tuple[Player, Player]] | None:
+        """The two pairs of a four-human event, or None when this isn't one.
+
+        "Four humans" is one table with no computer pairs -- the one case where the
+        players may pick their seats before the first card is dealt.  Pairs come back
+        in the movement's order (ascending player pk), so the first one is the
+        North/South pair until somebody picks otherwise.
+        """
+        players = list(self.signed_up_players().select_related("partner"))
+        if len(players) != 4 or any(p.synthetic for p in players):
+            return None
+
+        seen: set[PK] = set()
+        pairs: list[tuple[Player, Player]] = []
+        for p in players:
+            if p.pk in seen:
+                continue
+            if p.partner is None:
+                return None
+            seen.update({p.pk, p.partner.pk})
+            pairs.append((p, p.partner) if p.pk < p.partner.pk else (p.partner, p))
+
+        if len(seen) != 4:
+            return None
+        return sorted(pairs, key=lambda pair: (pair[0].pk, pair[1].pk))
+
+    def four_player_seat_map(self) -> dict[str, Player] | None:
+        """seat letter -> player, for a four-human event; None when the movement seats them.
+
+        Picks live in RoomSeat rows, the model private rooms already use for the same
+        job.  With no rows the seating is the movement's own, so a tournament nobody
+        has picked seats in behaves exactly as before.
+        """
+        pairs = self.signed_up_pair_players()
+        if pairs is None:
+            return None
+
+        (north, south), (east, west) = pairs
+        default = {"N": north, "S": south, "E": east, "W": west}
+
+        picked = {
+            row.seat: row.player
+            for row in self.room_seats.select_related("player")
+            if row.player is not None
+        }
+        if set(picked) == set(ROOM_SEATS) and {p.pk for p in picked.values()} == {
+            p.pk for p in default.values()
+        }:
+            return picked
+        return default
 
     def __repr__(self) -> str:
         return f"<Tournament #{self.display_number} pk={self.pk}>"
