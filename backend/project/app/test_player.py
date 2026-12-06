@@ -5,7 +5,7 @@ import time_machine
 from django.conf import settings
 from django.contrib import auth
 
-from app.models import Hand, Player, Tournament, TournamentSignup
+from app.models import Hand, Player
 from app.models.playaz import WireCharacterProvider
 
 
@@ -23,31 +23,6 @@ def test_synthetic_username_falls_back_to_double_barreled_when_pool_exhausted(db
     double_barreled = {n.lower() for n in WireCharacterProvider.double_barreled_names}
     assert username[1:] in double_barreled
     assert not auth.models.User.objects.filter(username=username).exists()
-
-
-def test_create_synths_for_reuses_idle_synthetic_players(db: None) -> None:
-    t = Tournament.objects.create()
-
-    # One signed-up pair == odd, so padding with one more pair is needed.
-    s1 = Player.objects.create_synthetic()
-    s2 = Player.objects.create_synthetic()
-    s1.partner_with(s2)
-    t.sign_up_player_and_partner(s1)
-    assert len(list(t.signed_up_pairs())) == 1
-
-    # Two idle (unpartnered) bots are lying around to be reused.
-    idle1 = Player.objects.create_synthetic()
-    idle2 = Player.objects.create_synthetic()
-    count_before = Player.objects.count()
-
-    TournamentSignup.objects.create_synths_for(t)
-
-    # The idle bots got reused as the padding pair -- no brand-new players minted.
-    assert Player.objects.count() == count_before
-    assert len(list(t.signed_up_pairs())) == 2
-    idle1.refresh_from_db()
-    idle2.refresh_from_db()
-    assert idle1.partner == idle2
 
 
 def test_player_messages_are_private(usual_setup: Hand, everybodys_password: str) -> None:
@@ -88,27 +63,6 @@ def test_player_timestamp_updates(db: None, everybodys_password: str) -> None:
     assert new_guy.created == new_guy.modified == Today
 
     assert new_guy.last_action == (Today, "joined")
-
-
-def test_synth_signup(db: None) -> None:
-    t = Tournament.objects.create()
-    bob = Player.objects.create(
-        user=auth.models.User.objects.create(username="bob"),
-    )
-    bob.create_synthetic_partner()
-    t.sign_up_player_and_partner(bob)
-
-    assert Player.objects.count() == 2
-
-    Player.objects.ensure_eight_players_signed_up(tournament=t)
-    assert Player.objects.count() == 8
-
-    Player.objects.ensure_eight_players_signed_up(tournament=t)
-    assert Player.objects.count() == 8
-
-    with time_machine.travel(t.signup_deadline + datetime.timedelta(seconds=1), tick=False):
-        mvmt = t.get_movement()
-        assert mvmt.num_rounds == 2
 
 
 def test_bot_is_disabled_at_start_of_hand(usual_setup: Hand) -> None:

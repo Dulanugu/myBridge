@@ -130,7 +130,11 @@ class HandManager(models.Manager):
             raise Http404("No Hand matches the given query.")
 
     def _create_hand_with(
-        self, *, pnb: movements.PlayersAndBoardsForOneRound, board: Board
+        self,
+        *,
+        pnb: movements.PlayersAndBoardsForOneRound,
+        board: Board,
+        seat_map: dict[str, Player] | None,
     ) -> Hand | None:
         q = pnb.quartet
         ns = q.ns
@@ -143,7 +147,6 @@ class HandManager(models.Manager):
         # those four.  Anything else -- more pairs, or an event nobody picked seats
         # in -- is seated by the movement, as always.
         by_pk = {pk: Player.objects.get(pk=pk) for pk in (n_k, e_k, s_k, w_k)}
-        seat_map = board.tournament.four_player_seat_map()
         if seat_map is not None and {p.pk for p in seat_map.values()} == set(by_pk):
             North, East, South, West = (
                 seat_map["N"],
@@ -175,8 +178,15 @@ class HandManager(models.Manager):
         return self.create(**seating)
 
     def create_next_hand_at_table(
-        self, tournament: Tournament, zb_table_number: int, zb_round_number: int
+        self,
+        tournament: Tournament,
+        zb_table_number: int,
+        zb_round_number: int,
+        *,
+        seat_map: dict[str, Player] | None = None,
     ) -> Hand | None:
+        if seat_map is None:
+            seat_map = tournament.four_player_seat_map()
         with transaction.atomic():
             hands_already_played_at_this_table = self.filter(
                 board__group=movements._group_letter(zb_round_number),
@@ -195,7 +205,9 @@ class HandManager(models.Manager):
             )
             for candidate_board in pnb.board_group.boards:
                 if candidate_board not in boards_already_played_at_this_table:
-                    return self._create_hand_with(pnb=pnb, board=candidate_board)
+                    return self._create_hand_with(
+                        pnb=pnb, board=candidate_board, seat_map=seat_map
+                    )
 
             return None
 
@@ -1072,6 +1084,11 @@ class Hand(ExportModelOperationsMixin("hand"), TimeStampedModel):  # type: ignor
         player.save(update_fields=["allow_bot_to_play_for_me"])
         logger.info("%s: %s 的电脑代打 -> %s", self, player.name, playing)
         return player
+
+    def toggle_open_access(self) -> None:
+        """Debug switch: show every seat's cards on the hand page."""
+        self.open_access = not self.open_access
+        self.save(update_fields=["open_access"])
 
     def current_cards_by_seat(self, *, as_dealt: bool = False) -> dict[Seat, set[libCard]]:
         rv = {}

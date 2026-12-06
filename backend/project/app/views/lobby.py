@@ -4,7 +4,7 @@ import json
 import logging
 
 from django.db import models as django_models
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.template.response import TemplateResponse
 from django.utils import timezone
 
@@ -127,10 +127,18 @@ def lobby_hands_view(request) -> HttpResponse:
 @logged_in_as_player_required(redirect=False)
 def send_lobby_message(request):
     if request.method == "POST":
+        try:
+            payload = json.loads(request.body or b"{}")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return HttpResponseBadRequest("留言得是 JSON。")
+        message = payload.get("message") if isinstance(payload, dict) else None
+        if not isinstance(message, str):
+            return HttpResponseBadRequest("留言得是文字。")
+
         # Creating the message is enough; the app_message trigger drives the
         # broadcast (see docs/README.listen-notify.md).
         Message.create_lobby_message(
             from_player=Player.objects.get_from_user(request.user),
-            message=json.loads(request.body)["message"],
+            message=message,
         )
     return HttpResponse()

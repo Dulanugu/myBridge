@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils.timezone import now
 
 import app.models.board
+import app.practice
 import app.testutils
 import app.views.hand
 import app.views.misc
@@ -29,6 +30,7 @@ from app.models import (
     TournamentWithdrawal,
 )
 from app.models.tournament import (
+    AlreadySignedUpElsewhereError,
     DirectorCannotPlayError,
     NotOpenForSignupError,
     OpenForSignup,
@@ -1028,7 +1030,11 @@ def test_bots_start_playing_when_a_human_is_in_the_event(
         signup_deadline=now() + datetime.timedelta(hours=1),
     )
     tournament.sign_up_player_and_partner(human)
-    Player.objects.ensure_eight_players_signed_up(tournament=tournament)
+    # Three more (computer) pairs, so the field has tables and some seats are bots.
+    for _ in range(3):
+        bot = Player.objects.create_synthetic()
+        bot.create_synthetic_partner()
+        tournament.sign_up_player_and_partner(bot)
     tournament.signup_deadline = now() - datetime.timedelta(minutes=1)
     tournament.save(update_fields=["signup_deadline"])
 
@@ -1050,3 +1056,134 @@ def test_bots_start_playing_when_a_human_is_in_the_event(
     assert tournament.is_complete or any(
         hand.calls.exists() for hand in hands
     ) or human_is_first_to_call
+
+
+def test_a_pair_cannot_be_in_two_unfinished_events(db: None) -> None:
+    first = Tournament.objects.create(signup_deadline=now() + datetime.timedelta(hours=1))
+    second = Tournament.objects.create(signup_deadline=now() + datetime.timedelta(hours=1))
+    a = Player.objects.create(user=auth.models.User.objects.create(username="pair-a"))
+    b = Player.objects.create(user=auth.models.User.objects.create(username="pair-b"))
+    a.partner_with(b)
+
+    first.sign_up_player_and_partner(a)
+
+    with pytest.raises(AlreadySignedUpElsewhereError):
+        second.sign_up_player_and_partner(a)
+    assert not TournamentSignup.objects.filter(tournament=second).exists()
+
+
+def test_a_signup_without_its_partner_is_not_a_pair(db: None) -> None:
+    tournament = Tournament.objects.create(
+        signup_deadline=now() + datetime.timedelta(hours=1)
+    )
+    a = Player.objects.create(user=auth.models.User.objects.create(username="lonely-a"))
+    b = Player.objects.create(user=auth.models.User.objects.create(username="lonely-b"))
+    a.partner_with(b)
+    tournament.sign_up_player_and_partner(a)
+
+    # Half a pair: one row deleted behind our back.  It must not be seated.
+    TournamentSignup.objects.filter(tournament=tournament, player=b).delete()
+
+    assert list(tournament.signed_up_pairs()) == []
+
+
+def test_a_completed_tournament_is_never_started_again(db: None) -> None:
+    tournament = Tournament.objects.create(
+        signup_deadline=now() - datetime.timedelta(minutes=5),
+        completed_at=now(),
+    )
+
+    start_tournament(tournament)
+
+    tournament.refresh_from_db()
+    assert not tournament.hands().exists()
+    assert Tournament.objects.filter(pk=tournament.pk).exists()
+
+
+def test_signup_and_waiting_invalidate_the_cached_movement(db: None) -> None:
+    from django.core.cache import cache
+
+    tournament = Tournament.objects.create(
+        signup_deadline=now() + datetime.timedelta(hours=1)
+    )
+    key = f"tournament:{tournament.pk}"
+
+    cache.set(key, "stale")
+    a = Player.objects.create(user=auth.models.User.objects.create(username="cache-a"))
+    b = Player.objects.create(user=auth.models.User.objects.create(username="cache-b"))
+    a.partner_with(b)
+    tournament.sign_up_player_and_partner(a)
+    assert cache.get(key) is None
+
+    # Waiting for another pair reopens signups, so the movement must be dropped too.
+    cache.set(key, "stale")
+    tournament.signup_deadline = now() - datetime.timedelta(seconds=5)
+    tournament.save(update_fields=["signup_deadline"])
+    start_tournament(tournament)
+    assert cache.get(key) is None
+
+
+@pytest.mark.django_db
+def test_a_private_room_rejects_the_public_signup_url() -> None:
+    owner = Player.objects.create(
+        user=auth.models.User.objects.create_user("room-owner", password=".")
+    )
+    room = Tournament.objects.create_private_room(room_owner=owner)
+    a = Player.objects.create(
+        user=auth.models.User.objects.create_user("room-outsider-a", password=".")
+    )
+    b = Player.objects.create(
+        user=auth.models.User.objects.create_user("room-outsider-b", password=".")
+    )
+    a.partner_with(b)
+
+    client = Client()
+    client.force_login(a.user)
+    response = client.post(reverse("app:tournament-signup", kwargs={"pk": room.pk}))
+
+    assert response.status_code == 403
+    assert not TournamentSignup.objects.filter(tournament=room).exists()
+
+
+@pytest.mark.django_db
+def test_starting_with_a_player_busy_elsewhere_is_a_message_not_a_crash() -> None:
+    creator = Player.objects.create(
+        user=auth.models.User.objects.create_user("busy-creator", password=".")
+    )
+    partner = Player.objects.create(
+        user=auth.models.User.objects.create_user("busy-partner", password=".")
+    )
+    creator.partner_with(partner)
+
+    tournament = Tournament.objects.create(
+        boards_per_round_per_table=1,
+        first_board_number=1,
+        total_boards_per_pair=1,
+        signup_deadline=now() + datetime.timedelta(hours=1),
+    )
+    tournament.sign_up_player_and_partner(creator)
+    for _ in range(3):
+        bot = Player.objects.create_synthetic()
+        bot.create_synthetic_partner()
+        tournament.sign_up_player_and_partner(bot)
+    original_deadline = tournament.signup_deadline
+
+    # A practice hand now holds this player, so the tournament cannot seat them.
+    app.practice.create_practice_hand(creator)
+
+    director = Player.objects.create(
+        user=auth.models.User.objects.create_user("busy-director", password="."),
+        is_director=True,
+    )
+    client = Client()
+    client.force_login(director.user)
+    response = client.post(
+        reverse("app:tournament-start", kwargs={"pk": tournament.pk})
+    )
+
+    assert response.status_code == 302, "must not be a 500"
+    tournament.refresh_from_db()
+    assert not tournament.hands().exists()
+    assert tournament.signup_deadline == original_deadline, (
+        "a failed start must put the signup deadline back"
+    )

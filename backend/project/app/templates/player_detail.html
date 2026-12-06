@@ -26,5 +26,23 @@
                 </form>
             {% endifexists %}
         </div>
+        {% if invites %}
+            <div class="panel-title mt-3">搭档邀请</div>
+            {% for invite in invites %}
+                <div class="partner-text d-flex align-items-center gap-2">
+                    <span>{{ invite.from_player.name }} 想和你搭档</span>
+                    <form method="post"
+                          action="{% url 'app:partnership-invite-respond' pk=invite.pk %}"
+                          class="m-0 d-flex gap-1">
+                        {% csrf_token %}
+                        <button class="btn btn-sm btn-primary" type="submit" name="action" value="accept">接受</button>
+                        <button class="btn btn-sm btn-outline-secondary"
+                                type="submit"
+                                name="action"
+                                value="decline">拒绝</button>
+                    </form>
+                </div>
+            {% endfor %}
+        {% endif %}
     {% endblock partnership-status-html %}
 {% endpartialdef partnership-status-partial %}

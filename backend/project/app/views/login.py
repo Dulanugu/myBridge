@@ -12,11 +12,14 @@ from app.views import Forbid
 logger = logging.getLogger(__name__)
 
 
-def json_response(user: UserMitPlaya, comment: str) -> JsonResponse:
-    assert user.player is not None
-    data = {"player-name": user.username, "player_pk": user.player.pk, "comment": comment}
+def json_response(user: UserMitPlaya, comment: str) -> HttpResponse:
+    player = getattr(user, "player", None)
+    if player is None:
+        return Forbid("这个账号没有牌手身份，不能用选手 API。", content_type="application/json")
 
-    current_hand = user.player.current_hand
+    data = {"player-name": user.username, "player_pk": player.pk, "comment": comment}
+
+    current_hand = player.current_hand
     if current_hand is not None:
         data["hand_pk"] = current_hand.pk
 

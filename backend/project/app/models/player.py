@@ -8,7 +8,6 @@ import random
 import re
 from typing import TYPE_CHECKING
 
-import more_itertools
 from dirtyfields import DirtyFieldsMixin  # type: ignore [import-untyped]
 from django.contrib import admin, auth
 from django.contrib.contenttypes.fields import GenericRelation
@@ -33,8 +32,6 @@ from .playaz import WireCharacterProvider
 from .types import PK_from_str
 
 if TYPE_CHECKING:
-    import app.models
-
     from .hand import Hand
     from .types import PK
 
@@ -103,28 +100,6 @@ class PlayerManager(models.Manager):
             return existing, False
 
         return self.create_synthetic(), True
-
-    def ensure_eight_players_signed_up(self, *, tournament: app.models.Tournament) -> None:
-        with transaction.atomic():
-            the_eight = [
-                player for player in self.filter(tournamentsignup__tournament=tournament)[0:8]
-            ]
-
-            while len(the_eight) < 8:
-                p, created = self.get_or_create_synthetic(pk__in=[p.pk for p in the_eight])
-                logger.info("%s %s", "created" if created else "reused", p)
-                the_eight.append(p)
-
-            # now pair 'em up and sign 'em up
-            unpartnered = [p for p in the_eight if p.partner is None]
-
-            for chunk in more_itertools.chunked(unpartnered, 2):
-                if len(chunk) == 2:
-                    p1, p2 = chunk
-                    p1.partner_with(p2)
-
-            for p in the_eight:
-                tournament.sign_up_player_and_partner(p)
 
     def get_from_user(self, user):
         return self.get(user=user)
@@ -538,6 +513,7 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
             import app.models
 
             evictees = app.models.TournamentSignup.objects.filter(player__in={self, self.partner})
+            evicted_tournament_pks = set(evictees.values_list("tournament_id", flat=True))
             if not evictees:
                 logger.debug(
                     "Neither %s nor %s were signed up for any tournaments; no TournamentSignups to delete",
@@ -555,6 +531,12 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
                     ),
                 )
                 evictees.delete()
+
+            # The pairs in those events just changed, so any cached movement is stale.
+            for old_tournament in app.models.Tournament.objects.filter(
+                pk__in=evicted_tournament_pks
+            ):
+                old_tournament.invalidate_movement_cache()
 
             self._withdraw_partnership_from_tournament()
 
@@ -647,10 +629,21 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
             # bots unpartnered, so without this the pool grows on every hand and the
             # old guard ("raise if any idle synth exists") made room creation fail
             # once the first practice hand had ended.
+            import app.models
+
+            seated_in_rooms = app.models.RoomSeat.objects.filter(
+                tournament__completed_at__isnull=True
+            ).exclude(player__isnull=True)
             new_player = (
                 Player.objects.filter(
                     synthetic=True, partner__isnull=True, current_hand__isnull=True
                 )
+                # Never "reuse" ourselves: that is the one player who cannot be our
+                # partner (the DB has a cant_be_own_partner constraint too).
+                .exclude(pk=self.pk)
+                # Nor a bot somebody has already put in a room: taking it away would
+                # leave that room one player short.
+                .exclude(pk__in=seated_in_rooms.values_list("player_id", flat=True))
                 .order_by("pk")
                 .first()
             )
@@ -687,6 +680,39 @@ class Player(DirtyFieldsMixin, TimeStampedModel):
 
     def __str__(self):
         return self.name
+
+
+class PartnershipInvite(models.Model):
+    """Ask another player to be your partner; they accept or decline.
+
+    Partnership changes both players, so one click must not do it to somebody else.
+    Bots are the exception: they have nobody to ask, and ``player_detail_view`` partners
+    with them directly.
+    """
+
+    from_player = models.ForeignKey(
+        "Player", on_delete=models.CASCADE, related_name="partnership_invites_sent"
+    )
+    to_player = models.ForeignKey(
+        "Player", on_delete=models.CASCADE, related_name="partnership_invites_received"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["from_player", "to_player"],
+                name="%(app_label)s_%(class)s_one_invite_per_direction",
+            ),
+            models.CheckConstraint(
+                name="%(app_label)s_%(class)s_cant_invite_yourself",
+                condition=~models.Q(from_player_id=models.F("to_player_id")),
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.from_player} 邀请 {self.to_player} 搭档"
 
 
 @admin.register(Player)

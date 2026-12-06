@@ -24,6 +24,7 @@ from django.templatetags.l10n import localize
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import escape, format_html
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import SafeString, mark_safe
 from django.views.decorators.http import require_http_methods
 from django_filters import FilterSet
@@ -33,7 +34,7 @@ import app.readers
 import app.rendering
 import app.stats
 import app.zh
-from app.models import PartnerException, Player, TournamentSignup
+from app.models import PartnerException, PartnershipInvite, Player, TournamentSignup
 from app.models.player import JOIN, SPLIT
 from app.models.types import PK
 from app.templatetags.player_extras import sedate_link
@@ -93,7 +94,7 @@ def _splitsville_context(
 
 def _partnerup_context(*, request: AuthedHttpRequest, subject_pk: PK) -> dict[str, Any]:
     return {
-        "button_content": "和他搭档",
+        "button_content": "邀请搭档",
         "button_submit_value": JOIN,
         # Nothing to warn about, but the key has to be here: FASTDEV_STRICT_IF makes
         # `{% if action_button.confirm %}` an error rather than a silent False when the
@@ -246,7 +247,24 @@ def player_detail_view(request: AuthedHttpRequest, pk: PK | None = None) -> Http
             if action == SPLIT:
                 who_clicked.break_partnership()
             elif action == JOIN:
-                who_clicked.partner_with(subject)
+                if subject.pk == who_clicked.pk:
+                    raise PartnerException("不能邀请自己当搭档。")
+                if subject.synthetic:
+                    # Bots have nobody to ask.
+                    who_clicked.partner_with(subject)
+                    django_web_messages.success(
+                        request, f"你和电脑「{subject.name}」现在是搭档了。"
+                    )
+                else:
+                    if subject.is_director:
+                        raise PartnerException("裁判不参赛，不能当搭档。")
+                    PartnershipInvite.objects.get_or_create(
+                        from_player=who_clicked, to_player=subject
+                    )
+                    django_web_messages.info(
+                        request,
+                        f"已向 {subject.name} 发出搭档邀请，等对方接受后才会生效。",
+                    )
             else:
                 return HttpResponseBadRequest(
                     escape(f"{action=} but I only accept {SPLIT=} or {JOIN=}")
@@ -261,20 +279,24 @@ def player_detail_view(request: AuthedHttpRequest, pk: PK | None = None) -> Http
             )
             return Forbid(e)
 
-        if (next_ := request.POST.get("next")) is None:
+        next_ = request.POST.get("next") or request.get_full_path()
+        if not url_has_allowed_host_and_scheme(
+            next_, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+        ):
             next_ = request.get_full_path()
-
         return HttpResponseRedirect(next_)
 
     return TemplateResponse(
         request,
         "player_detail.html",
         context=common_context
-        | _partnership_context(request=request, subject=subject, as_viewed_by=who_clicked),
+        | _partnership_context(request=request, subject=subject, as_viewed_by=who_clicked)
+        | {
+            "invites": PartnershipInvite.objects.filter(to_player=who_clicked).select_related(
+                "from_player"
+            ),
+        },
     )
-
-
-
 
 def _bot_checkbox_view_context(request: AuthedHttpRequest, pk: PK) -> dict[str, Any]:
     player: Player = get_object_or_404(Player, pk=pk)
@@ -295,6 +317,12 @@ def _bot_checkbox_view_context(request: AuthedHttpRequest, pk: PK) -> dict[str, 
 @require_http_methods(["POST"])
 @logged_in_as_player_required(redirect=False)
 def bot_checkbox_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    viewer = request.user.player
+    assert viewer is not None
+    if viewer.pk != pk:
+        # The checkbox is "let the computer play *my* cards".  Turning it on for
+        # somebody else's seat would take their hand away from them.
+        return Forbid("只能切换自己的电脑代打。")
     context = _bot_checkbox_view_context(request, pk)
     return TemplateResponse(request, "bot-checkbox.html", context=context)
 
@@ -310,10 +338,43 @@ def by_name_or_pk_view(_request: HttpRequest, name_or_pk: str) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@logged_in_as_player_required()
+def partnership_invite_respond_view(request: AuthedHttpRequest, pk: PK) -> HttpResponse:
+    """Accept or decline a partnership invitation addressed to you."""
+    invite: PartnershipInvite = get_object_or_404(PartnershipInvite, pk=pk)
+    viewer = request.user.player
+    assert viewer is not None
+    if invite.to_player_id != viewer.pk:
+        return Forbid("这个邀请不是发给你的。")
+
+    action = request.POST.get("action")
+    if action == "accept":
+        try:
+            invite.from_player.partner_with(viewer)
+        except PartnerException as e:
+            django_web_messages.warning(request, f"没法接受：{e}")
+        else:
+            # Any other pending invitation involving either of us is moot now.
+            PartnershipInvite.objects.filter(
+                Q(from_player__in=(invite.from_player, viewer))
+                | Q(to_player__in=(invite.from_player, viewer))
+            ).delete()
+            django_web_messages.success(request, f"你和 {invite.from_player.name} 现在是搭档了。")
+            return HttpResponseRedirect(reverse("app:player"))
+    elif action == "decline":
+        django_web_messages.info(request, f"你拒绝了 {invite.from_player.name} 的邀请。")
+    else:
+        return HttpResponseBadRequest("不认识这个操作。")
+
+    invite.delete()
+    return HttpResponseRedirect(reverse("app:player"))
+
+
+@require_http_methods(["POST"])
 @logged_in_as_player_required(redirect=False)
 def player_create_synthetic_partner_view(request: AuthedHttpRequest) -> HttpResponse:
     assert request.user.player is not None
-    next_ = request.POST["next"]
+    next_ = request.POST.get("next") or request.get_full_path()
     try:
         partner = request.user.player.create_synthetic_partner()
     except Exception as e:
@@ -324,6 +385,10 @@ def player_create_synthetic_partner_view(request: AuthedHttpRequest) -> HttpResp
         django_web_messages.INFO,
         mark_safe(_describe_partnership(subject=partner, as_viewed_by=request.user.player)),
     )
+    if not url_has_allowed_host_and_scheme(
+        next_, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        next_ = request.get_full_path()
     return HttpResponseRedirect(next_)
 
 

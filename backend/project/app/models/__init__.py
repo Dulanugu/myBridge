@@ -16,6 +16,7 @@ from .message import Message
 from .official import DirectorAction, ScoreAdjustment, record_director_action
 from .player import (
     PartnerException,
+    PartnershipInvite,
     Player,
     PlayerException,
 )
@@ -36,6 +37,7 @@ __all__ = [
     "Message",
     "NoMoreBoards",
     "PartnerException",
+    "PartnershipInvite",
     "Player",
     "RoomSeat",
     "PlayerException",
