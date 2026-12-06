@@ -10,6 +10,7 @@ import django.db.models
 import django_tables2 as tables
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Case, Value, When
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
@@ -200,6 +201,63 @@ def tournament_state_view(request, pk: str) -> JsonResponse:
     )
 
 
+def _signed_up_pair_rows(t: app.models.Tournament) -> list[dict[str, app.models.Player | None]]:
+    """One row per pair, for the 已报名牌手 table.
+
+    Both partners have their own signup row, so walking the signups directly shows
+    every pair twice ("A / B" and then "B / A").  A player signed up without a
+    partner (which a stale partnership can leave behind) still gets a row, with the
+    partner column empty.
+    """
+    rows: list[dict[str, app.models.Player | None]] = []
+    seen: set[int] = set()
+    for p in t.signed_up_players().select_related("partner"):
+        if p.pk in seen:
+            continue
+        rows.append({"player": p, "partner": p.partner})
+        seen.add(p.pk)
+        if p.partner is not None:
+            seen.add(p.partner_id)
+    return rows
+
+
+def _seat_rows_for(
+    t: app.models.Tournament, viewer: app.models.Player | None
+) -> list[dict[str, Any]]:
+    """The four-seat picker for a four-human event; [] when seats aren't up to us.
+
+    Four humans is one table and two pairs, so a seat choice is a real choice: the
+    two of a pair swap North/South (or East/West), or swap sides with the other
+    pair.  Anything bigger is seated by the movement and gets no picker.
+    """
+    if t.status() is not app.models.tournament.OpenForSignup:
+        return []
+    seat_map = t.four_player_seat_map()
+    if seat_map is None:
+        return []
+
+    occupied = {p.pk for p in seat_map.values()}
+    viewer_pk = viewer.pk if viewer is not None else None
+    partner_pk = viewer.partner_id if viewer is not None else None
+    can_choose = viewer_pk in occupied and partner_pk in occupied
+
+    rows: list[dict[str, Any]] = []
+    for seat in app.models.RoomSeat.SEATS:
+        occupant = seat_map[seat]
+        is_mine = occupant.pk == viewer_pk
+        rows.append(
+            {
+                "seat": seat,
+                "label": app.models.RoomSeat.SEAT_LABELS[seat],
+                "player": occupant,
+                "is_mine": is_mine,
+                "can_take": can_choose and not is_mine,
+                "action": "和搭档换" if occupant.pk == partner_pk else "换到这边",
+            }
+        )
+    return rows
+
+
 def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
     viewer: app.models.Player | None = getattr(request.user, "player", None)
 
@@ -216,10 +274,13 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
         "state_token": _tournament_state_token(t, viewer),
         "button": "",
         "comment": "",
-        "signed_up_players": app.models.TournamentSignup.objects.filter(tournament=t),
+        "signup_hint": "",
+        "signed_up_pair_rows": _signed_up_pair_rows(t),
+        "seat_rows": _seat_rows_for(t, viewer),
         "signup_pair_count": len(signed_up_pairs),
         "signup_table_count": (len(signed_up_pairs) + 1) // 2,
-        "speed_things_up_button": "",
+        "can_start": False,
+        "start_hint": "",
         "can_direct": viewer is not None and viewer.is_director,
         "live_hands": app.live_tables.live_hand_rows(t, viewer),
         "scoreboard": t.final_scoreboard() if t.is_complete else None,
@@ -360,22 +421,37 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
                 context["button"] = SafeString(
                     """<button class="btn btn-primary" type="submit">报名参赛</button>"""
                 )
-        else:
-            relevant_signups = app.models.TournamentSignup.objects.filter(tournament=t)
 
-            non_synths_signed_up_besides_us = (
-                relevant_signups.filter(player__synthetic=False)
-                .exclude(player__in={viewer, viewer.partner})
-                .select_related("player")
+    # When there is no 报名 button, say why.  The three reasons are all things the
+    # viewer can do something about, and hiding the button without a word reads as
+    # "the site is broken".  The button itself is in the header; this goes beside it.
+    if t.status() is app.models.tournament.OpenForSignup:
+        if viewer is None:
+            context["signup_hint"] = "登录后才能报名参赛。"
+        elif viewer.partner is None:
+            context["signup_hint"] = format_html(
+                "报名以搭档为单位：先{}再回来报名。",
+                format_html(
+                    '<a href="{}?has_partner=False&exclude_me=True">找个搭档</a>',
+                    reverse("app:players"),
+                ),
             )
-            names = [su.player.name for su in non_synths_signed_up_besides_us]
-            logger.debug(f"{names=}")
+        elif viewer.currently_seated:
+            context["signup_hint"] = "你现在还坐在牌桌上；离开牌桌后才能报名。"
 
-            logger.debug(f"{non_synths_signed_up_besides_us.exists()=}")
-            if not non_synths_signed_up_besides_us.exists():
-                context["speed_things_up_button"] = SafeString(
-                    """<button class="btn btn-primary" type="submit">提前开赛</button>"""
-                )
+    # The director starts the event, and only when there is a game to start.  No
+    # computer pair is invented to fill an empty chair, so one pair alone cannot
+    # begin; the button is there, disabled, with the reason next to it.
+    can_manage_start = viewer is not None and (
+        viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk)
+    )
+    if can_manage_start and t.status() is app.models.tournament.OpenForSignup:
+        pair_count = len(signed_up_pairs)
+        context["can_start"] = pair_count >= 2 and pair_count % 2 == 0
+        if not context["can_start"]:
+            context["start_hint"] = (
+                "还差一对（2 个人）才能开始。" if pair_count < 2 else "报名对数必须是偶数才能开始。"
+            )
 
     return TemplateResponse(request=request, template="tournament.html", context=context)
 
@@ -392,6 +468,73 @@ def tournament_signup_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
     except app.models.tournament.TournamentSignupError as e:
         return Forbid(e)
     return HttpResponseRedirect(reverse("app:tournament", kwargs=dict(pk=t.pk)))
+
+
+@require_http_methods(["POST"])
+@logged_in_as_player_required()
+def tournament_seat_view(request: AuthedHttpRequest, pk: str, seat: str) -> HttpResponse:
+    """Pick a seat in a four-human event, before the first card is dealt.
+
+    North+South are one pair and East+West the other, so a click means one of two
+    things: taking the partner's seat swaps the two of you, and taking a seat on the
+    other side swaps the two *pairs* over.  Once play starts the hands are dealt and
+    the choice would be a lie, so it closes then.
+    """
+    t: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
+    seat = seat.upper()
+    seat_labels = app.models.RoomSeat.SEAT_LABELS
+    redirect_url = reverse("app:tournament", kwargs={"pk": t.pk})
+
+    if t.is_private:
+        return Forbid("私人房间请在房间页换座位。")
+    if seat not in app.models.RoomSeat.SEATS:
+        return Forbid("没有这个座位。")
+    if t.status() is not app.models.tournament.OpenForSignup or t.hands().exists():
+        django_web_messages.warning(request, "已经开赛了，不能换座位。")
+        return HttpResponseRedirect(redirect_url)
+
+    seat_map = t.four_player_seat_map()
+    if seat_map is None:
+        return Forbid("只有 4 位真人（两队）的比赛才能选座位。")
+
+    viewer = request.user.player
+    assert viewer is not None
+    if viewer.partner is None:
+        return Forbid("你还没有搭档，换不了座位。")
+    if viewer.pk not in {p.pk for p in seat_map.values()}:
+        return Forbid("你不在这场比赛里。")
+
+    sides = {"N": "NS", "S": "NS", "E": "EW", "W": "EW"}
+    side_seats = {"NS": ("N", "S"), "EW": ("E", "W")}
+    partner_seat = app.models.RoomSeat.PARTNER_SEAT[seat]
+
+    my_side = sides[next(s for s, p in seat_map.items() if p.pk == viewer.pk)]
+    target_side = sides[seat]
+
+    new_map = dict(seat_map)
+    if target_side == my_side:
+        # Same side: the two of us change seats and nobody else moves.
+        new_map[seat] = viewer
+        new_map[partner_seat] = viewer.partner
+    else:
+        # The other pair takes the side we are leaving, keeping their own order.
+        theirs = [seat_map[s] for s in side_seats[target_side]]
+        new_map[side_seats[my_side][0]] = theirs[0]
+        new_map[side_seats[my_side][1]] = theirs[1]
+        new_map[seat] = viewer
+        new_map[partner_seat] = viewer.partner
+
+    with transaction.atomic():
+        for s, player in new_map.items():
+            app.models.RoomSeat.objects.update_or_create(
+                tournament=t, seat=s, defaults={"player": player}
+            )
+
+    django_web_messages.success(
+        request,
+        f"换好了：你坐{seat_labels[seat]}家，搭档坐{seat_labels[partner_seat]}家。",
+    )
+    return HttpResponseRedirect(redirect_url)
 
 
 def tournament_list_view(request: AuthedHttpRequest) -> TemplateResponse:
@@ -561,37 +704,45 @@ def tournament_delete_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
 
 @require_http_methods(["POST"])
 @logged_in_as_player_required()
-def tournament_void_signup_deadline_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
+def tournament_start_view(request: AuthedHttpRequest, pk: str) -> HttpResponse:
+    """Start a public tournament, on a director's say-so.
+
+    No computer pairs are invented to fill the table: this refuses to start unless at
+    least two pairs (an even number of them) have signed up, and the director or the
+    person who created the event is the one who decides the moment has come.
+    """
     t: app.models.Tournament = get_object_or_404(app.models.Tournament, pk=pk)
     if t.is_private:
-        return Forbid("私人房间没有“提前开赛”，请在房间页点“开赛”。")
-    logger.debug(
-        "%s",
-        f"#{t.display_number} {t.is_complete=} {t.signup_deadline=} {t.signup_deadline_has_passed()=}",
-    )
-    if not t.is_complete and not t.signup_deadline_has_passed():
-        app.models.player.Player.objects.ensure_eight_players_signed_up(tournament=t)
+        return Forbid("私人房间请在房间页点“开赛”。")
 
-        t.signup_deadline = timezone.now()
-        t.save()
-
-        app.models.tournament._do_signup_expired_stuff(t)
-
-        logger.debug(
-            "%s", f"#{t.display_number} just set signup deadline to 'now': {t.signup_deadline=}"
-        )
-
-    # Starting the tournament seated the viewer, so send them straight to their
-    # hand -- hand-dispatch picks the interactive vs read-only view for them.
-    # Fall back to the tournament page if they somehow aren't seated.
     viewer = request.user.player
-    if viewer is not None:
-        viewer.refresh_from_db()
-        if viewer.current_hand is not None:
-            return HttpResponseRedirect(
-                reverse("app:hand-dispatch", kwargs={"pk": viewer.current_hand.pk})
-            )
-    return HttpResponseRedirect(reverse("app:tournament", kwargs={"pk": pk}))
+    assert viewer is not None
+    if not (viewer.is_director or (t.created_by_id is not None and t.created_by_id == viewer.pk)):
+        return Forbid("只有裁判或比赛创建者能开始比赛。")
+
+    redirect_url = reverse("app:tournament", kwargs={"pk": pk})
+    if t.status() is not app.models.tournament.OpenForSignup and t.hands().exists():
+        django_web_messages.info(request, "这场比赛已经开始了。")
+        return HttpResponseRedirect(redirect_url)
+
+    pairs = list(t.signed_up_pairs())
+    if len(pairs) < 2:
+        django_web_messages.warning(request, "还差一对（2 个人）才能开始。")
+        return HttpResponseRedirect(redirect_url)
+    if len(pairs) % 2:
+        django_web_messages.warning(request, "报名对数必须是偶数才能开始。")
+        return HttpResponseRedirect(redirect_url)
+
+    t.signup_deadline = timezone.now()
+    t.save(update_fields=["signup_deadline"])
+    app.models.tournament._do_signup_expired_stuff(t)
+
+    viewer.refresh_from_db()
+    if viewer.current_hand is not None:
+        return HttpResponseRedirect(
+            reverse("app:hand-dispatch", kwargs={"pk": viewer.current_hand.pk})
+        )
+    return HttpResponseRedirect(redirect_url)
 
 
 # ── 裁判台 ────────────────────────────────────────────────────────────────────

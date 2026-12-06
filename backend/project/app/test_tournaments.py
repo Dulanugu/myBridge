@@ -17,6 +17,7 @@ import app.testutils
 import app.views.hand
 import app.views.misc
 import app.views.table.details
+import app.views.tournament
 from app.models import (
     Board,
     Hand,
@@ -296,7 +297,149 @@ def test_signups(nobody_seated_nobody_signed_up: None) -> None:
         ).exists(), f"Hey, {east.name} went splitsville, but is still signed up"
 
 
-def test_odd_pair_gets_matched_with_synths(nobody_seated: None) -> None:
+def test_tournament_page_explains_why_there_is_no_signup_button(
+    client: Client, nobody_seated_nobody_signed_up: None
+) -> None:
+    Tournament.objects.update(signup_deadline=now() + datetime.timedelta(seconds=300))
+    tournament = Tournament.objects.get()
+    url = reverse("app:tournament", kwargs={"pk": tournament.pk})
+    the_button = 'type="submit">报名参赛</button>'
+
+    body = client.get(url).content.decode()
+    assert the_button not in body
+    assert "登录后才能报名参赛" in body
+
+    east = Player.objects.get_by_name("Clint Eastwood")
+    east.break_partnership()
+    client.force_login(east.user)
+    body = client.get(url).content.decode()
+    assert the_button not in body
+    assert "报名以搭档为单位" in body
+    assert "找个搭档" in body
+
+    east.partner_with(Player.objects.get_by_name("Adam West"))
+    body = client.get(url).content.decode()
+    assert the_button in body
+    assert "报名以搭档为单位" not in body
+
+
+def test_seated_player_is_told_why_there_is_no_signup_button(usual_setup: Hand) -> None:
+    hand: Hand = usual_setup
+    tournament = hand.board.tournament
+    tournament.signup_deadline = now() + datetime.timedelta(seconds=300)
+    tournament.completed_at = None
+    tournament.save()
+
+    request = RequestFactory().get("/")
+    request.user = hand.North.user
+    response = app.views.tournament.tournament_view(request, pk=tournament.pk)
+    assert response.context_data["signup_hint"] == ("你现在还坐在牌桌上；离开牌桌后才能报名。")
+
+
+def test_signup_list_shows_each_pair_once(client: Client, nobody_seated: None) -> None:
+    tournament = Tournament.objects.get()
+    north = Player.objects.get_by_name("Jeremy Northam")
+    client.force_login(north.user)
+    url = reverse("app:tournament", kwargs={"pk": tournament.pk})
+
+    body = client.get(url).content.decode()
+    player_list = body.split('id="player-list"', 1)[1].split("</table>", 1)[0]
+    assert player_list.count("Jeremy Northam") == 1
+    assert player_list.count("J.D. Souther") == 1
+
+
+def test_a_director_starts_the_event_when_two_pairs_are_in(
+    client: Client, nobody_seated: None
+) -> None:
+    tournament = Tournament.objects.get()
+    north = Player.objects.get_by_name("Jeremy Northam")
+    north.is_director = True
+    north.save()
+    client.force_login(north.user)
+    url = reverse("app:tournament", kwargs={"pk": tournament.pk})
+
+    assert "开始比赛" in client.get(url).content.decode()
+
+    response = client.post(reverse("app:tournament-start", kwargs={"pk": tournament.pk}))
+    assert response.status_code == 302
+    assert tournament.hands().exists()
+    # No computer pairs were invented: the four signups are the whole field.
+    assert Player.objects.count() == 4
+
+
+def test_an_ordinary_player_cannot_start_the_event(
+    client: Client, nobody_seated: None
+) -> None:
+    tournament = Tournament.objects.get()
+    north = Player.objects.get_by_name("Jeremy Northam")
+    client.force_login(north.user)
+    url = reverse("app:tournament", kwargs={"pk": tournament.pk})
+
+    assert "开始比赛" not in client.get(url).content.decode()
+
+    response = client.post(reverse("app:tournament-start", kwargs={"pk": tournament.pk}))
+    assert response.status_code == 403
+    assert not tournament.hands().exists()
+
+
+def test_partners_swap_seats_within_their_pair(client: Client, nobody_seated: None) -> None:
+    tournament = Tournament.objects.get()
+    north = Player.objects.get_by_name("Jeremy Northam")
+    south = Player.objects.get_by_name("J.D. Souther")
+    assert north.partner == south
+
+    client.force_login(north.user)
+    response = client.post(
+        reverse("app:tournament-seat", kwargs={"pk": tournament.pk, "seat": "S"})
+    )
+    assert response.status_code == 302
+
+    seats = {row.seat: row.player for row in tournament.room_seats.all()}
+    assert seats["N"] == south
+    assert seats["S"] == north
+
+
+def test_four_humans_choose_seats_and_start_at_one_table(
+    client: Client, nobody_seated: None
+) -> None:
+    tournament = Tournament.objects.get()
+    north = Player.objects.get_by_name("Jeremy Northam")
+    south = Player.objects.get_by_name("J.D. Souther")
+    east = Player.objects.get_by_name("Clint Eastwood")
+    west = Player.objects.get_by_name("Adam West")
+    assert east.partner == west
+
+    client.force_login(north.user)
+    north.is_director = True
+    north.save()
+    url = reverse("app:tournament", kwargs={"pk": tournament.pk})
+    assert "座位" in client.get(url).content.decode()
+
+    # North's pair takes the East/West side, so the other pair gets North/South.
+    client.post(reverse("app:tournament-seat", kwargs={"pk": tournament.pk, "seat": "E"}))
+    seats = {row.seat: row.player for row in tournament.room_seats.all()}
+    assert seats["E"] == north
+    assert seats["W"] == south
+    assert seats["N"] == east
+
+    # The director starts it, with exactly these four people: one table, no bots, and
+    # the deal follows the seats they picked.
+    client.post(reverse("app:tournament-start", kwargs={"pk": tournament.pk}))
+    tournament.refresh_from_db()
+    assert tournament.signed_up_players().count() == 4
+    hand = tournament.hands().order_by("pk").first()
+    assert hand is not None
+    assert (hand.North.pk, hand.East.pk, hand.South.pk, hand.West.pk) == (
+        east.pk,
+        north.pk,
+        west.pk,
+        south.pk,
+    )
+
+
+def test_one_pair_alone_gets_no_computer_opponents(
+    nobody_seated_nobody_signed_up: None,
+) -> None:
     existing_player_pks = set([p.pk for p in Player.objects.all()])
     assert existing_player_pks == {1, 2, 3, 4}
 
@@ -305,25 +448,24 @@ def test_odd_pair_gets_matched_with_synths(nobody_seated: None) -> None:
     assert north.partner == south
 
     open_tournament, _ = Tournament.objects.get_or_create_tournament_open_for_signups()
-    assert not open_tournament.is_complete
     assert open_tournament.status() is OpenForSignup
-
-    assert not open_tournament.hands().exists()
 
     s1 = Player.objects.create_synthetic()
     s2 = Player.objects.create_synthetic()
     s1.partner_with(s2)
-
+    players_before = set(p.pk for p in Player.objects.all())
     open_tournament.sign_up_player_and_partner(s1)
     open_tournament.signup_deadline = now() - datetime.timedelta(seconds=10)
+    open_tournament.save(update_fields=["signup_deadline"])
 
     app.models.tournament._do_signup_expired_stuff(open_tournament)
 
-    assert TournamentSignup.objects.count() == 8
-
-    current_player_pks = set([p.pk for p in Player.objects.all()])
-    new_player_pks = current_player_pks - existing_player_pks
-    assert len(new_player_pks) == 4
+    open_tournament.refresh_from_db()
+    assert TournamentSignup.objects.count() == 2
+    assert not open_tournament.hands().exists()
+    # It waits for another pair instead of inventing computer ones.
+    assert open_tournament.signup_deadline > now()
+    assert set(p.pk for p in Player.objects.all()) == players_before
 
 
 def test_end_of_round_stuff_happens(usual_setup: Hand) -> None:
@@ -657,14 +799,12 @@ def test_the_boards_a_deserted_table_never_reaches_are_recorded(db: None) -> Non
     assert all(h.is_abandoned for h in round_zero_at_that_table)
 
 
-def test_get_movement_with_odd_pairs_before_synths_are_created(nobody_seated: None) -> None:
-    """A tournament whose signup deadline passes with an odd number of pairs --
-    but *before* the synth-padding has run -- used to 500 the tournament page:
-    get_movement() built a phantom pair and tripped `assert num_phantoms == 0`.
+def test_an_odd_number_of_pairs_waits_for_another_pair(nobody_seated: None) -> None:
+    """An odd number of pairs is not a game any more: no synthetic pair is added.
 
-    This reproduces that first-page-view-after-the-deadline state by backdating
-    the deadline without calling _do_signup_expired_stuff, which is what creates
-    the padding synths once the clock gets to this tournament."""
+    The tournament page and the movement used to assume the clock would pad the
+    field with computers; now the event simply waits for one more pair.
+    """
     open_tournament, _ = Tournament.objects.get_or_create_tournament_open_for_signups()
 
     s1 = Player.objects.create_synthetic()
@@ -673,18 +813,17 @@ def test_get_movement_with_odd_pairs_before_synths_are_created(nobody_seated: No
     open_tournament.sign_up_player_and_partner(s1)
 
     open_tournament.signup_deadline = now() - datetime.timedelta(seconds=10)
-    open_tournament.save()
+    open_tournament.save(update_fields=["signup_deadline"])
 
-    assert not open_tournament.hands().exists()
     pairs_before = len(list(open_tournament.signed_up_pairs()))
-    assert pairs_before % 2 == 1  # odd -- would have needed a phantom
+    assert pairs_before % 2 == 1
 
-    movement = open_tournament.get_movement()  # used to raise AssertionError
+    app.models.tournament._do_signup_expired_stuff(open_tournament)
 
-    # The odd pairs got padded with a real synthetic partnership, not a phantom,
-    # so the cached movement is fully playable.
-    assert movement.num_phantoms == 0
-    assert len(list(open_tournament.signed_up_pairs())) == pairs_before + 1
+    open_tournament.refresh_from_db()
+    assert not open_tournament.hands().exists()
+    assert len(list(open_tournament.signed_up_pairs())) == pairs_before
+    assert open_tournament.signup_deadline > now()
 
 
 def test_no_boards_vanishes_after_play_deadline(fresh_tournament: Tournament) -> None:
@@ -778,15 +917,14 @@ def test_a_tournament_stops_at_the_configured_boards(everybodys_password: str) -
 
 @pytest.mark.django_db
 def test_a_tournament_with_an_odd_number_of_pairs_still_renders(db: None) -> None:
-    """Three pairs need a phantom, and the movement assert used to 500 the page."""
+    """Three pairs, one short of a game: the page says so instead of 500ing."""
     import app.testutils
 
     tournament = app.testutils.create_a_tournament(
-        stage="playing", num_pairs=3, boards_per_round_per_table=1
+        stage="open", num_pairs=3, boards_per_round_per_table=1
     )
     client = Client()
     response = client.get(reverse("app:tournament", kwargs={"pk": tournament.pk}))
-    # The point is that a bad pair count gives a page, not a 500.
     assert response.status_code == 200
 
 
