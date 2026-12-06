@@ -799,3 +799,46 @@ def test_the_far_future_deadline_sentinel_does_not_break_the_page(db: None) -> N
     client = Client()
     response = client.get(reverse("app:tournament", kwargs={"pk": tournament.pk}))
     assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_bots_start_playing_when_a_human_is_in_the_event(
+    db: None, everybodys_password: str
+) -> None:
+    """The first seat on turn is often a computer; nobody else will kick it."""
+    import app.models.tournament
+
+    user = auth.models.User.objects.create_user("some_human", password=".")
+    human = Player.objects.create(user=user)
+    human.create_synthetic_partner()
+
+    tournament = Tournament.objects.create(
+        is_private=False,
+        boards_per_round_per_table=1,
+        first_board_number=1,
+        total_boards_per_pair=1,
+        signup_deadline=now() + datetime.timedelta(hours=1),
+    )
+    tournament.sign_up_player_and_partner(human)
+    Player.objects.ensure_eight_players_signed_up(tournament=tournament)
+    tournament.signup_deadline = now() - datetime.timedelta(minutes=1)
+    tournament.save(update_fields=["signup_deadline"])
+
+    app.models.tournament._do_signup_expired_stuff(tournament)
+
+    tournament.refresh_from_db()
+    hands = list(tournament.hands())
+    assert hands
+    on_turn = hands[0].next_seat_to_call
+    human_is_first_to_call = (
+        on_turn is not None
+        and hands[0]
+        .player_who_controls_seat(on_turn, right_this_second=False)
+        .pk
+        == human.pk
+    )
+    # Either the bots got the auction moving, or the human themself was on turn
+    # first -- which is not a stall, it is waiting for the human.
+    assert tournament.is_complete or any(
+        hand.calls.exists() for hand in hands
+    ) or human_is_first_to_call

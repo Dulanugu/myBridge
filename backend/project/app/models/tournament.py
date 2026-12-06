@@ -89,6 +89,20 @@ def _do_signup_expired_stuff(tour: "Tournament") -> None:
             tour.play_completion_deadline = tour.compute_play_completion_deadline()
             tour.save()
 
+    # The seat on turn in the first hand may be a computer, and there is no human
+    # action to trigger its move: without this the whole tournament sits there
+    # waiting for a bid that will never come.
+    # Only if a human is in the event.  An all-computer event needs nobody to wait
+    # on it (and tests create plenty of those); a human's event must not sit there
+    # while the seat on turn happens to be a computer.
+    if tour.players().filter(synthetic=False).exists():
+        import app.practice
+
+        try:
+            app.practice.advance_bots_for_tournament(tour)
+        except Exception:  # pragma: no cover - a bot bug must not kill the clock
+            logger.exception("bots failed to start playing %s", tour)
+
 
 # How long we're willing to sleep when no deadline is pending.  The ceiling is what
 # covers a tournament created after we worked out when to wake up.
