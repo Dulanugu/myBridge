@@ -855,6 +855,9 @@ def _everything_read_only_view(request: AuthedHttpRequest, hand: app.models.Hand
     context["can_direct"] = bool(getattr(getattr(request, "user", None), "is_staff", False)) or (
         viewer is not None and viewer.is_director
     )
+    # 管理员和裁判是两件事：staff 能看四家牌，但暂停/改分/改座位只有裁判能做。
+    context["viewer_is_director"] = viewer is not None and viewer.is_director
+    context["viewer_is_admin"] = bool(getattr(getattr(request, "user", None), "is_staff", False))
     # 改座位是真有副作用的操作，只给裁判本人（staff 只是能看牌）。
     context |= _seat_panel_context(
         hand=hand, may_seat=viewer is not None and viewer.is_director

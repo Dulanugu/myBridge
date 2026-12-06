@@ -15,6 +15,17 @@ from .views.board import (
     board_archive_view,
     board_manage_view,
 )
+from .views.console import (
+    console_create_user_view,
+    console_retire_idle_robots_view,
+    console_retire_robot_view,
+    console_set_password_view,
+    console_split_view,
+    console_tidy_view,
+    console_toggle_director_view,
+    console_unseat_view,
+    console_view,
+)
 from .views.feeds import CompletedTournamentsFeed
 from .views.hand import (
     HandListView,
@@ -129,6 +140,28 @@ urlpatterns = [
         name="player-by-name-or-pk",
     ),
     path("players/", player.PlayerListView.as_view(), name="players"),
+    # 管理台：只有管理员（User.is_staff）能进；裁判权限在页面里发。
+    path("console/", console_view, name="console"),
+    path(
+        "console/player/<int:pk>/director/",
+        console_toggle_director_view,
+        name="console-toggle-director",
+    ),
+    path("console/player/<int:pk>/unseat/", console_unseat_view, name="console-unseat"),
+    path("console/player/<int:pk>/split/", console_split_view, name="console-split"),
+    path("console/player/<int:pk>/retire/", console_retire_robot_view, name="console-retire-robot"),
+    path(
+        "console/player/<int:pk>/password/",
+        console_set_password_view,
+        name="console-set-password",
+    ),
+    path("console/user/create/", console_create_user_view, name="console-create-user"),
+    path("console/tidy/", console_tidy_view, name="console-tidy"),
+    path(
+        "console/robots/retire-idle/",
+        console_retire_idle_robots_view,
+        name="console-retire-idle-robots",
+    ),
     path("robots.txt", robots_dot_txt, name="robots.txt"),
     # Both PWA files must sit at the root, not under STATIC_URL: a Service Worker only
     # controls pages below its own URL, and the manifest's scope is resolved against the
