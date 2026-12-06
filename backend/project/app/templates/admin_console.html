@@ -31,16 +31,68 @@
             <div class="panel h-100">
                 <div class="panel-title">机器人</div>
                 <div class="fs-3 fw-semibold">{{ counts.robots }}</div>
-                <div class="small text-body-secondary">空闲可回收 {{ counts.idle_robots }}</div>
+                <div class="small text-body-secondary">
+                    空闲可复用 {{ counts.free_robots }} · 可删除 {{ counts.idle_robots }}
+                </div>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="panel h-100">
                 <div class="panel-title">正在打</div>
                 <div class="fs-3 fw-semibold">{{ counts.live_hands }} 副</div>
-                <div class="small text-body-secondary">进行中的比赛 {{ counts.live_tournaments }} 场</div>
+                <div class="small text-body-secondary">
+                    进行中的比赛 {{ counts.live_tournaments }} 场 · 练习桌 {{ counts.practice_tables }} 桌
+                </div>
             </div>
         </div>
+    </div>
+
+    <div class="panel mb-4">
+        <div class="panel-title">开新账号</div>
+        <p class="page-sub">
+            这里建的是"能登录、也能上桌"的账号（会一起建好牌手身份）。只想要一个裁判的话勾上「裁判」，
+            想要另一个管理员就勾「管理员」。
+        </p>
+        <form method="post" action="{% url 'app:console-create-user' %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1" for="new-username">用户名</label>
+                <input class="form-control form-control-sm" id="new-username" name="username" autocomplete="off" />
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1" for="new-password">初始密码</label>
+                <input class="form-control form-control-sm"
+                       id="new-password"
+                       name="password"
+                       type="text"
+                       autocomplete="new-password" />
+            </div>
+            <div class="col-12 col-md-3">
+                <div class="form-check">
+                    <input class="form-check-input" id="new-director" name="is_director" type="checkbox" />
+                    <label class="form-check-label small" for="new-director">给裁判权限</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" id="new-staff" name="is_staff" type="checkbox" />
+                    <label class="form-check-label small" for="new-staff">给管理员权限</label>
+                </div>
+            </div>
+            <div class="col-12 col-md-3">
+                <button class="btn btn-sm btn-primary" type="submit">建账号</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="panel mb-4">
+        <div class="panel-title">清理</div>
+        <p class="page-sub">
+            把"所有牌都结束了却还挂着进行中"的比赛收尾、删掉从没开打的空壳、放开指着已结束牌局的座位，
+            再回收空闲机器人。练习局的空壳也会一起清掉。
+        </p>
+        <form method="post" action="{% url 'app:console-tidy' %}" class="m-0">
+            {% csrf_token %}
+            <button class="btn btn-sm btn-outline-warning" type="submit">清理没人打的比赛和卡住的座位</button>
+        </form>
     </div>
 
     <form method="get" action="{% url 'app:console' %}" class="d-flex gap-2 mb-4" role="search">
@@ -121,6 +173,19 @@
                                         <button class="btn btn-xs btn-outline-secondary" type="submit">拆伙</button>
                                     </form>
                                 {% endif %}
+                                <form method="post"
+                                      action="{% url 'app:console-set-password' pk=row.pk %}"
+                                      class="m-0 d-flex gap-1">
+                                    {% csrf_token %}
+                                    <input class="form-control form-control-sm"
+                                           style="width: 9rem"
+                                           name="password"
+                                           type="text"
+                                           placeholder="新密码"
+                                           aria-label="{{ row.name }} 的新密码"
+                                           autocomplete="new-password" />
+                                    <button class="btn btn-xs btn-outline-secondary" type="submit">改密码</button>
+                                </form>
                             </div>
                         </td>
                     </tr>
@@ -158,7 +223,14 @@
             <tbody>
                 {% for row in robots %}
                     <tr>
-                        <td>{{ row.name }}</td>
+                        <td>
+                            {{ row.name }}
+                            {% if row.is_free %}
+                                <span class="badge text-bg-success">空闲</span>
+                            {% else %}
+                                <span class="badge text-bg-secondary">在用</span>
+                            {% endif %}
+                        </td>
                         <td>
                             {% if row.partner %}
                                 <a href="{% url 'app:player' row.partner.pk %}">{{ row.partner.name }}</a>
@@ -182,7 +254,7 @@
                                     <button class="btn btn-xs btn-outline-danger" type="submit">回收</button>
                                 </form>
                             {% else %}
-                                <span class="small text-body-secondary">在用（不能删）</span>
+                                <span class="small text-body-secondary">{{ row.blockers|join:"；" }}</span>
                             {% endif %}
                         </td>
                     </tr>

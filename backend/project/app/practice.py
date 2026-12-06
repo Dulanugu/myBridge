@@ -190,6 +190,7 @@ def create_practice_hand(
         tournament = app.models.Tournament.objects.create(
             auto_play_after_seconds=60,
             practice_difficulty=difficulty,
+            is_practice=True,
         )
 
         # TournamentManager.create() refuses to accept a deadline from non-test

@@ -16,9 +16,12 @@ from .views.board import (
     board_manage_view,
 )
 from .views.console import (
+    console_create_user_view,
     console_retire_idle_robots_view,
     console_retire_robot_view,
+    console_set_password_view,
     console_split_view,
+    console_tidy_view,
     console_toggle_director_view,
     console_unseat_view,
     console_view,
@@ -145,11 +148,14 @@ urlpatterns = [
     ),
     path("console/player/<int:pk>/unseat/", console_unseat_view, name="console-unseat"),
     path("console/player/<int:pk>/split/", console_split_view, name="console-split"),
+    path("console/player/<int:pk>/retire/", console_retire_robot_view, name="console-retire-robot"),
     path(
-        "console/player/<int:pk>/retire/",
-        console_retire_robot_view,
-        name="console-retire-robot",
+        "console/player/<int:pk>/password/",
+        console_set_password_view,
+        name="console-set-password",
     ),
+    path("console/user/create/", console_create_user_view, name="console-create-user"),
+    path("console/tidy/", console_tidy_view, name="console-tidy"),
     path(
         "console/robots/retire-idle/",
         console_retire_idle_robots_view,

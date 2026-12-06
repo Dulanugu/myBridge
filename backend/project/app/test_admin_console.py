@@ -116,3 +116,107 @@ def test_an_admin_can_clear_a_seat() -> None:
     hand.refresh_from_db()
     assert seated.current_hand_id is None
     assert hand.is_abandoned
+
+
+@pytest.mark.django_db
+def test_an_admin_can_open_a_new_account() -> None:
+    client = Client()
+    client.force_login(_a_staff())
+
+    response = client.post(
+        "/console/user/create/",
+        {"username": "newbie", "password": "a-long-enough-password-42", "is_director": "on"},
+    )
+
+    assert response.status_code == 302
+    user = auth_models.User.objects.get(username="newbie")
+    assert user.check_password("a-long-enough-password-42")
+    player = app.models.Player.objects.get(user=user)
+    assert player.is_director
+    assert not user.is_staff
+
+
+@pytest.mark.django_db
+def test_opening_an_account_with_a_taken_name_is_refused() -> None:
+    _a_player("taken")
+    client = Client()
+    client.force_login(_a_staff())
+
+    client.post("/console/user/create/", {"username": "taken", "password": "whatever-long-42"})
+
+    assert auth_models.User.objects.filter(username="taken").count() == 1
+
+
+@pytest.mark.django_db
+def test_an_admin_can_set_somebodys_password() -> None:
+    player = _a_player("forgetful")
+    client = Client()
+    client.force_login(_a_staff())
+
+    client.post(f"/console/player/{player.pk}/password/", {"password": "brand-new-password-42"})
+
+    player.user.refresh_from_db()
+    assert player.user.check_password("brand-new-password-42")
+
+
+@pytest.mark.django_db
+def test_a_finished_tournament_is_closed_by_the_tidy_sweep() -> None:
+    """The clock can miss these (it was down); somebody has to finish them off."""
+    from app.models.tournament import close_forgotten_tournaments
+
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    for hand in tournament.hands():
+        hand.abandoned_because = "test"
+        hand.save(update_fields=["abandoned_because"])
+
+    closed = close_forgotten_tournaments()
+
+    tournament.refresh_from_db()
+    assert tournament.is_complete
+    assert closed["completed"] >= 1
+
+
+@pytest.mark.django_db
+def test_the_tidy_sweep_releases_seats_left_on_finished_hands() -> None:
+    from app.models.tournament import release_stale_seat_pointers
+
+    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
+    hand = tournament.hands().first()
+    assert hand is not None
+    hand.abandoned_because = "test"
+    hand.save(update_fields=["abandoned_because"])
+
+    released = release_stale_seat_pointers()
+
+    assert released >= 4
+    assert not app.models.Player.objects.filter(current_hand=hand).exists()
+
+
+@pytest.mark.django_db
+def test_the_tidy_sweep_dissolves_robot_pairs_nobody_needs() -> None:
+    from app.models.tournament import release_idle_robot_pairs
+
+    first = app.models.Player.objects.create_synthetic()
+    second = app.models.Player.objects.create_synthetic()
+    first.partner_with(second)
+
+    dissolved = release_idle_robot_pairs()
+
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert dissolved == 1
+    assert first.partner is None and second.partner is None
+
+
+@pytest.mark.django_db
+def test_a_practice_table_is_not_listed_as_a_tournament() -> None:
+    """Each practice deal makes a Tournament; listing them filled the page with junk."""
+    practice = app.models.Tournament.objects.create(is_practice=True, auto_play_after_seconds=60)
+    real = create_a_tournament(stage="open", num_pairs=2, boards_per_round_per_table=1)
+
+    client = Client()
+    client.force_login(_a_player("looker").user)
+    body = client.get("/tournament/").content.decode()
+
+    assert f"/tournament/{real.pk}/" in body
+    assert f"/tournament/{practice.pk}/" not in body
