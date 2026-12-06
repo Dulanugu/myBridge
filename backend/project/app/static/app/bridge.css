@@ -1187,6 +1187,8 @@ button.pcard--dim:hover {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
     gap: 1rem;
+    /* 教学页上这块卡片网格下面紧跟着「学完想上手」的面板；不留边就会贴在一起。 */
+    margin-bottom: 1.5rem;
 }
 
 .feature {
