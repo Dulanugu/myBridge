@@ -62,10 +62,12 @@ def test_tournament_detail_view_doesnt_do_a_shitton_of_queries(
     assert p is not None
     request.user = p.user
 
-    # 19, not 13: live standings list every pair (with a boards-played count), the
-    # signup pair count, the pre-dealt-board lookup that board creation does, and one
-    # query for the "正在打" panel (which hands are live right now).
-    with django_assert_max_num_queries(19):
+    # 20, not 13: live standings list every pair (with a boards-played count), the
+    # signup pair count, the pre-dealt-board lookup that board creation does, one
+    # query for the "正在打" panel (which hands are live right now), and one that
+    # materializes the 已报名牌手 pairs.  That last query used to be a lazily
+    # evaluated signup queryset, so it ran during render, outside this count.
+    with django_assert_max_num_queries(20):
         tournament_view(cast(AuthedHttpRequest, request), "1")
 
 
