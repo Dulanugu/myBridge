@@ -278,18 +278,30 @@ export function initConfirmClick() {
  * The server repaints the table over SSE a moment later; this is just the visual
  * "the card left my hand and landed on the table" bit in between.  A fixed-position
  * clone does the flying, so the real element (and htmx's bookkeeping) is untouched.
+ *
+ * The slot is found by its `data-seat`, not by a fixed compass index: the grid gets
+ * permuted into the viewer's first-person layout by `applyViewerRotation`, so for
+ * anybody but a South viewer the seat is not in its conventional cell any more and a
+ * hard-coded index would fly the card to somebody else's spot.
  */
+const SEAT_LETTER_BY_HAND_ID = { North: "N", East: "E", South: "S", West: "W" };
+
 function flyCardToTrick(card) {
     const hand = card.closest(".hand");
-    const seat = hand ? hand.id : null;
-    const slotIndex = { North: 1, West: 3, East: 5, South: 7 }[seat];
+    // Own hand: id="North"; a hand we are only watching: id="table-North".
+    const seatName = hand ? hand.id.replace(/^table-/, "") : null;
+    const seatLetter = SEAT_LETTER_BY_HAND_ID[seatName];
 
     function currentSlot() {
-        const cells = document.querySelectorAll("#_3x3-container .trick-cell");
-        return (
-            (slotIndex !== undefined && cells[slotIndex]) ||
-            document.getElementById("_3x3-container")
-        );
+        if (seatLetter) {
+            const slotCard = document.querySelector(
+                '#_3x3-container [data-seat="' + seatLetter + '"]'
+            );
+            if (slotCard) {
+                return slotCard.closest(".trick-cell");
+            }
+        }
+        return document.getElementById("_3x3-container");
     }
 
     const target = currentSlot();

@@ -8,24 +8,57 @@ import app.views.board
 from app.models import Board, Player, PreDealtBoard, Tournament
 
 
-def _make_user(username: str, *, staff: bool, password: str) -> Player:
+def _make_user(
+    username: str, *, staff: bool, password: str, director: bool = False
+) -> Player:
     user = auth.models.User.objects.create_user(
         username=username, password=password, is_staff=staff
     )
-    return Player.objects.create(user=user)
+    return Player.objects.create(user=user, is_director=director)
 
 
-def test_the_board_page_is_for_admins_only(db: None, everybodys_password: str) -> None:
-    player = _make_user("regular", staff=False, password=everybodys_password)
+def test_the_board_page_is_for_admins_and_directors(
+    db: None, everybodys_password: str
+) -> None:
+    regular = _make_user("regular", staff=False, password=everybodys_password)
     client = Client()
-    client.force_login(player.user)
-
-    response = client.get(reverse("app:board-list"))
-    assert response.status_code == 403
+    client.force_login(regular.user)
+    assert client.get(reverse("app:board-list")).status_code == 403
 
     request = RequestFactory().get("/board/")
-    request.user = player.user
+    request.user = regular.user
     assert app.views.board.board_manage_view(request).status_code == 403
+
+    director = _make_user(
+        "referee", staff=False, password=everybodys_password, director=True
+    )
+    client.force_login(director.user)
+    assert client.get(reverse("app:board-list")).status_code == 200
+
+    admin = _make_user("boss", staff=True, password=everybodys_password)
+    client.force_login(admin.user)
+    assert client.get(reverse("app:board-list")).status_code == 200
+
+
+def test_a_director_can_generate_and_delete_boards(
+    db: None, everybodys_password: str
+) -> None:
+    director = _make_user(
+        "referee2", staff=False, password=everybodys_password, director=True
+    )
+    client = Client()
+    client.force_login(director.user)
+
+    response = client.post(reverse("app:board-list"), {"action": "generate", "count": "2"})
+    assert response.status_code == 302
+    assert PreDealtBoard.objects.count() == 2
+
+    board = PreDealtBoard.objects.get(number=1)
+    response = client.post(
+        reverse("app:board-list"), {"action": "delete", "pk": str(board.pk)}
+    )
+    assert response.status_code == 302
+    assert PreDealtBoard.objects.count() == 1
 
 
 def test_an_admin_can_generate_and_delete_boards(
