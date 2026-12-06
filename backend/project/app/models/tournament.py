@@ -108,6 +108,10 @@ def _do_signup_expired_stuff(tour: "Tournament") -> None:
 # covers a tournament created after we worked out when to wake up.
 WAKE_AT_LEAST_EVERY = datetime.timedelta(seconds=30)
 
+# 一场没人打的比赛要"很久"到什么程度才当成垃圾清掉。留一天，是为了不和
+# `_start_play`（报名截止就发牌）抢同一场。
+FORGOTTEN_TOURNAMENT_AFTER = datetime.timedelta(days=1)
+
 
 def abandon_stale_hands(*, now: datetime.datetime | None = None) -> int:
     """Get everybody up from hands nobody has touched in a while.
@@ -161,6 +165,122 @@ def abandon_stale_hands(*, now: datetime.datetime | None = None) -> int:
     return abandoned
 
 
+def close_forgotten_tournaments(*, now: datetime.datetime | None = None) -> dict[str, int]:
+    """Tidy up events nobody is playing any more.
+
+    三种情况，都在这里收尾：
+
+    * 所有牌都结束（打完或作废）了 -> `maybe_complete()`。这是正常收尾路径，平时
+      由最后一副牌触发；但时钟停过（比如整台机器重启）就会漏掉一批，于是它们一直
+      挂在"进行中"。
+    * 从来没开打、报名截止都很久以前、而且连报名记录都没有 -> 直接删掉。练习桌以前
+      每局都建一场 Tournament，机器重启后这些空壳会攒一堆。
+    * 练习局（`is_practice`）里牌全结束了 -> 同样 `maybe_complete()`，别再当比赛挂着。
+
+    `FORGOTTEN_TOURNAMENT_AFTER` 是"很久"的定义：只有报名截止过去这么久的空壳才删，
+    免得和 `_start_play`（报名截止就开打）抢同一场。
+    """
+    now = now or timezone.now()
+    forgotten = now - FORGOTTEN_TOURNAMENT_AFTER
+
+    completed = 0
+    deleted = 0
+
+    for tour in Tournament.objects.incompletes().order_by("pk"):
+        hands = tour.hands()
+        if hands.filter(is_complete=False, abandoned_because__isnull=True).exists():
+            # 还有人在打（或者在等人打），别动它。
+            continue
+
+        if hands.exists():
+            tour.refresh_from_db()
+            if not tour.is_complete:
+                tour.maybe_complete()
+                completed += 1
+            continue
+
+        # 一副牌都没发：练习桌的空壳，或者报名到期却一个人没报的比赛。
+        if not tour.signup_deadline_has_passed():
+            continue
+        if tour.signup_deadline is not None and tour.signup_deadline > forgotten:
+            continue
+
+        if TournamentSignup.objects.filter(tournament=tour).exists():
+            # 有人报过名但一直没开打：收尾掉，别永远挂"进行中"。
+            tour.refresh_from_db()
+            if not tour.is_complete:
+                tour.completed_at = now
+                tour.save()
+                completed += 1
+            continue
+
+        logger.info("%s: 从来没人打过，删掉这个空壳", tour)
+        tour.delete()
+        deleted += 1
+
+    return {"completed": completed, "deleted": deleted}
+
+
+def release_stale_seat_pointers() -> int:
+    """放掉指着"已经结束/作废的牌"的座位。
+
+    `Player.current_hand` 是冗余字段，正常情况下打完一副、整场结算时会被清掉。但
+    只要有一条路径漏了（比如整场结算前机器重启），这个玩家就永远算"坐在牌桌上"：
+    报名 403、机器人看着像"在用"、机器人池也就永远不释放。这里做一次自愈。
+    """
+    return (
+        app.models.Player.objects.filter(current_hand__isnull=False)
+        .filter(
+            models.Q(current_hand__is_complete=True)
+            | models.Q(current_hand__abandoned_because__isnull=False)
+        )
+        .update(current_hand=None, random_state=None)
+    )
+
+
+def release_idle_robot_pairs() -> int:
+    """拆开"只为给某场比赛凑人数"、而现在谁都不需要的机器人搭档对。
+
+    合成玩家是成对签进比赛的（`create_synths_for`），比赛结束、签注删掉以后这对
+    搭档关系还留着，于是 `get_or_create_synthetic` 永远看不到它们（它只拣没有搭档
+    的），机器人池子就只涨不减。把没用的拆开，让它们回到池子里等下一场。
+
+    有牌局记录的不删（`Hand` 的座位外键是 CASCADE，删了会把牌局一起带走），只是
+    不再占着"搭档"这个位置。
+    """
+    dissolved = 0
+    candidates = (
+        app.models.Player.objects.filter(
+            synthetic=True,
+            partner__synthetic=True,
+            current_hand__isnull=True,
+        )
+        .select_related("partner")
+        .order_by("pk")
+    )
+
+    for player in candidates:
+        partner = player.partner
+        if partner is None or partner.pk < player.pk:
+            continue  # 每对只处理一次
+
+        pair = (player, partner)
+        if TournamentSignup.objects.filter(
+            player__in=pair, tournament__completed_at__isnull=True
+        ).exists():
+            continue
+        if RoomSeat.objects.filter(
+            player__in=pair, tournament__completed_at__isnull=True
+        ).exists():
+            continue
+
+        logger.info("%s 和 %s 不再需要凑数了，拆开回到池子里", player, partner)
+        app.models.Player.objects.filter(pk__in=[player.pk, partner.pk]).update(partner=None)
+        dissolved += 1
+
+    return dissolved
+
+
 def advance_expired_tournaments() -> datetime.datetime:
     """Apply every tournament deadline that has passed; return when to look again.
 
@@ -184,6 +304,12 @@ def advance_expired_tournaments() -> datetime.datetime:
     # Before deciding when to look again: a hand nobody has touched for half an hour
     # holds four seats, and those seats block signups for unrelated tournaments.
     abandon_stale_hands()
+    # 时钟停过就会漏掉一批"所有牌都打完了但没结算"的比赛，它们会永远挂在"进行中"。
+    close_forgotten_tournaments()
+    # 座位指针自愈：牌早就结束了，人还"坐"在上面（报名会 403，机器人也放不出来）。
+    release_stale_seat_pointers()
+    # 比赛结束了，为它凑数的机器人搭档关系就该拆掉，回到池子里等下一场。
+    release_idle_robot_pairs()
 
     return _next_deadline_after(timezone.now())
 
@@ -472,6 +598,14 @@ class Tournament(models.Model):
         db_comment="Only meaningful on practice tables; easy plays the lowest legal card.",
         default="easy",
         max_length=10,
+    )
+
+    # 练习桌每一局也建一个 Tournament（复用发牌/叫牌那套），但它不是比赛：列表里
+    # 不该出现，清理时也该按"练习局"处理。以前靠 boards 的 group 反推，列表页要多
+    # 一次 join；加个字段最省事。
+    is_practice = models.BooleanField(
+        default=False,
+        db_comment="Dealt by the practice table, not a real tournament.",
     )
 
     objects = TournamentManager()

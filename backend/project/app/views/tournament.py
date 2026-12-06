@@ -399,7 +399,9 @@ def tournament_list_view(request: AuthedHttpRequest) -> TemplateResponse:
 
     BROWN = Value("background-color: sandybrown;")
     WHITE = Value("background-color: white;")
-    all_ = app.models.Tournament.objects.filter(is_private=False).order_by(
+    all_ = app.models.Tournament.objects.filter(
+        is_private=False, is_practice=False
+    ).order_by(
         django.db.models.F("signup_deadline").desc(nulls_last=True)
     ).annotate(
         signup_deadline_style=Case(When(signup_deadline__lt=now, then=BROWN), default=WHITE),

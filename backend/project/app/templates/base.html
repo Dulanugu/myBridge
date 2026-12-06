@@ -58,6 +58,8 @@
                     {% if user.is_staff %}
                         <a href="{% url 'app:board-list' %}"
                            class="{% if '/board/' in request.path %}is-active{% endif %}">牌副</a>
+                        <a href="{% url 'app:console' %}"
+                           class="{% if '/console/' in request.path %}is-active{% endif %}">管理台</a>
                     {% endif %}
                     <a href="{% url 'app:players' %}"
                        class="{% if request.path == '/players/' %}is-active{% endif %}">牌手</a>
@@ -131,6 +133,7 @@
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:hand-list' %}">牌局查看</a></li>
                     {% if user.is_staff %}
                         <li class="nav-item"><a class="nav-link" href="{% url 'app:board-list' %}">牌副</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{% url 'app:console' %}">管理台</a></li>
                     {% endif %}
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:players' %}">牌手</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'app:learn' %}">教学</a></li>
