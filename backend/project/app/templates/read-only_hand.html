@@ -13,228 +13,13 @@
 {% endblock sse_connection %}
 {% block container_class %}page page--wide{% endblock container_class %}
 {% block content %}
-    <header class="page-head">
-        <div>
-            <h1 class="page-title{% if hand.is_abandoned %} is-abandoned{% endif %}">
-                {{ terse_description }}
-            </h1>
-            <p class="page-sub">
-                {{ hand.auction.status|zh_status }}
-                · 打于 {{ hand.last_action_time }} {{ hand.last_action_time|date:"e" }}
-            </p>
-        </div>
-        <div class="d-flex gap-2 align-items-center">
-            <a class="btn btn-sm btn-outline-secondary"
-               href="{% url 'app:hand-pbn' pk=hand.pk %}">下载 PBN</a>
-            <div class="game-score">{{ score }}</div>
-        </div>
-    </header>
-    {% include "hand-status-banner.html" %}
-
-    {% if result_headline %}
-        <section class="panel hand-result{% if result_side %} hand-result--{{ result_side|lower }}{% endif %}{% if result_viewer_won %} hand-result--won{% endif %}{% if result_viewer_lost %} hand-result--lost{% endif %}">
-            <div class="hand-result__badge">
-                {% if result_viewer_won %}
-                    <span class="hand-result__trophy">🏆</span> 这一副你赢了
-                {% elif result_viewer_lost %}
-                    这一副你输了
-                {% else %}
-                    这一副的结果
-                {% endif %}
-            </div>
-            <div class="hand-result__main">
-                <div class="hand-result__side">{{ result_side_label }}</div>
-                {% if result_points_abs %}
-                    <div class="hand-result__points">+{{ result_points_abs }}</div>
-                {% endif %}
-            </div>
-            <p class="hand-result__headline">{{ result_headline }}</p>
-            <p class="hand-result__detail">
-                {% if result_contract_text %}{{ result_contract_text }} · {% endif %}
-                {% if result_tricks %}{{ result_declarer }} 拿 {{ result_tricks }} 墩{% endif %}
-            </p>
-            {% if board_rank %}
-                <p class="hand-result__rank">
-                    这副牌共有 {{ board_ranked_hands }} 桌打出结果，南北方向排第 {{ board_rank }}。
-                </p>
-            {% endif %}
-            {% if scoreboard %}
-                <div class="mt-4">
-                    <h2 class="h5">本场最终成绩</h2>
-                    <p class="page-sub">所有单副的原始分相加。</p>
-                    {% include "final-standings-partial.html" %}
-                </div>
-            {% endif %}
-
-            <div class="d-flex gap-2 flex-wrap mt-3">
-                {% if is_practice %}
-                    <form method="post" action="{% url 'app:practice' %}" class="m-0">
-                        {% csrf_token %}
-                        <button class="btn btn-primary" type="submit">再来一副</button>
-                    </form>
-                {% endif %}
-                {% if next_hand_url %}
-                    <a class="btn btn-primary" href="{{ next_hand_url }}">下一副 →</a>
-                {% endif %}
-                <a class="btn btn-outline-secondary" href="{% url 'app:lobby' %}">回大厅</a>
-                <a class="btn btn-outline-secondary" href="{% url 'app:hand-list' %}">看所有牌局</a>
-            </div>
-        </section>
-    {% endif %}
-
-    {% if hand.is_abandoned %}
-        <p class="page-sub">作废原因：{{ hand.abandoned_because }}</p>
-    {% endif %}
-    {% ifexists request.user.player %}
-        {% if request.user.player.current_hand %}
-            <p class="page-sub">
-                当前牌局：{{ request.user.player.current_hand|hand_link }}
-            </p>
-        {% endif %}
-    {% endifexists %}
-
-    {# 牌桌放大版：裁判/观众直接看到每一家的牌（能不能看由 visibility 决定， #}
-    {# 这里只负责画）。放在 game-body 外面，这样它占满整页宽度——四家的牌摊开 #}
-    {# 需要地方，和右边那列叫牌记录并排是放不下的。 #}
-    <section class="panel">
-        <div class="panel-title">
-            牌桌{% if viewer_is_director %}（裁判视角：四家明牌）{% elif can_direct %}（管理员视角：四家明牌）{% endif %}
-        </div>
-        {% include "reveal-table.html" %}
-        {% if viewer_is_director %}
-            <p class="page-sub mt-2 mb-0">
-                想暂停、改分、看操作日志：
-                <a href="{% url 'app:director-dashboard' pk=hand.board.tournament.pk %}">打开裁判台</a>
-            </p>
-        {% elif viewer_is_admin %}
-            <p class="page-sub mt-2 mb-0">
-                你是管理员，能看四家牌；判罚要做的话，去<a href="{% url 'app:console' %}">管理台</a>给裁判账号，或者给自己一个选手账号再勾上裁判。
-            </p>
-        {% endif %}
-    </section>
-
-    {% if seat_panel.visible %}
-        {# 裁判专用：把坐错位的人换回来，或者让电脑替某个座位把这一副打完。 #}
-        <section class="panel">
-            <div class="panel-title">座位（裁判）</div>
-            <form method="post"
-                  action="{% url 'app:hand-seats' pk=hand.pk %}"
-                  class="row g-2 align-items-end">
-                {% csrf_token %}
-                {% for row in seat_panel.rows %}
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small mb-1" for="seat-{{ row.seat }}">{{ row.label }}家</label>
-                        <select class="form-select form-select-sm"
-                                id="seat-{{ row.seat }}"
-                                name="seat_{{ row.seat }}"
-                                aria-label="{{ row.label }}家">
-                            {% for candidate in seat_panel.players %}
-                                <option value="{{ candidate.pk }}"
-                                        {% if candidate.pk == row.player.pk %}selected{% endif %}>{{ candidate.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                {% endfor %}
-                <div class="col-12">
-                    <button class="btn btn-sm btn-outline-primary" type="submit">保存座位</button>
-                    <span class="small text-body-secondary">只能在桌上这四个人之间换，搭档不会被拆开。</span>
-                </div>
-            </form>
-            <hr />
-            <div class="d-flex flex-wrap gap-2">
-                {% for row in seat_panel.rows %}
-                    <form method="post" action="{% url 'app:hand-seats' pk=hand.pk %}" class="m-0">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="bot" />
-                        <input type="hidden" name="seat" value="{{ row.seat }}" />
-                        <input type="hidden" name="playing" value="{% if row.bot_playing %}0{% else %}1{% endif %}" />
-                        <button class="btn btn-xs {% if row.bot_playing %}btn-warning{% else %}btn-outline-secondary{% endif %}"
-                                type="submit">
-                            {{ row.label }}家 {{ row.player.name }}：
-                            {% if row.bot_playing %}电脑代打中，点这里还给本人{% else %}让电脑代打{% endif %}
-                        </button>
-                    </form>
-                {% endfor %}
-            </div>
-        </section>
-    {% endif %}
-
-    <div class="game-body">
-        <div>
-            {% include "four-hands.html" %}
-        </div>
-        <aside class="game-side">
-            {% include "auction.html" %}
-        </aside>
-    </div>
-
-    <section class="panel review-tricks">
-        <div class="panel-title">出牌记录</div>
-        <div class="table-responsive">
-            <table class="table table-sm caption-top">
-                <thead>
-                    <tr>
-                        <th>墩</th>
-                        <th>首攻</th>
-                        <th>第 2</th>
-                        <th>第 3</th>
-                        <th>第 4</th>
-                        <th>N/S</th>
-                        <th>E/W</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for t in annotated_tricks %}
-                        <tr>
-                            <th>{{ t.number }} {{ t.seat }}</th>
-                            {% for p in t.plays %}
-                                <td>
-                                    <span {% if p.wins_the_trick %}class="trick-winner"{% endif %}
-                                          {% ifexists p.card.color %}style="color: {{ p.card.color }}"{% endifexists %}>{{ p.card }}</span>
-                                </td>
-                            {% endfor %}
-                            <td>{% if t.ns %}✔{% endif %}</td>
-                            <td>{% if t.ew %}✔{% endif %}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </section>
-
-    {% if dd_table %}
-        <section class="panel review-tricks">
-            <div class="panel-title">双明手复盘</div>
-            <p class="page-sub">
-                理论上（四家都打得最好）南北方最多 {{ dd_table.best_for_ns }} 墩，东西方最多 {{ dd_table.best_for_ew }} 墩。
-            </p>
-            <div class="table-responsive">
-                <table class="table table-sm">
-                    <thead>
-                        <tr>
-                            <th scope="col">将牌</th>
-                            <th scope="col">北</th>
-                            <th scope="col">东</th>
-                            <th scope="col">南</th>
-                            <th scope="col">西</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in dd_table.rows %}
-                            <tr>
-                                <th>{{ row.denomination }}</th>
-                                <td>{{ row.north }}</td>
-                                <td>{{ row.east }}</td>
-                                <td>{{ row.south }}</td>
-                                <td>{{ row.west }}</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <p class="page-sub mb-0">数字是“最多能拿几墩”；和实际结果对比，就能看出哪一副打亏了。</p>
-        </section>
-    {% endif %}
+    {# 这一块会变：叫牌、这一墩、四家手牌、比分。SSE 收到这一桌的 table 事件就整块换掉， #}
+    {# 所以裁判/观众不用自己刷新。 #}
+    <div id="read-only-live"
+         hx-get="{% url 'app:hand-live' pk=hand.pk %}"
+         hx-trigger="sse:table"
+         hx-target="this"
+         hx-swap="innerHTML">{% include "read-only-body.html" %}</div>
 {% endblock content %}
 {% block scripts %}
     {% if next_hand_url %}
@@ -245,10 +30,19 @@
     {% endif %}
     {# Rides the page's single connection, opened in base.html -- which a finished hand #}
     {# doesn't have, hence the second half of this condition. #}
+    {#                                                                                #}
+    {# 叫牌、出牌由上面那个 hx-get 片段自己换掉；阶段切换（定约定下来、成绩出来、   #}
+    {# 有人离桌、有人换位）会改变整页的状态，跟选手页一样整页重载。                 #}
     {% if user.is_authenticated and not hand.is_complete and not hand.is_abandoned %}
         <script>
  window.bridgeEventSource.addEventListener('table', function (e) {
-     window.location.reload();
+     let data = {};
+     try { data = JSON.parse(e.data) || {}; } catch (err) { data = {}; }
+     if ('contract_text' in data || 'final_score' in data
+         || 'play_completion_deadline' in data || 'abandoned' in data
+         || 'reseated' in data) {
+         window.location.reload();
+     }
  }, false);
         </script>
     {% endif %}
