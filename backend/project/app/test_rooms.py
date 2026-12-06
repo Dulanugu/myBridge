@@ -226,6 +226,74 @@ def test_private_rooms_cannot_use_the_public_start_button() -> None:
 
 
 @pytest.mark.django_db
+def test_leaving_the_table_deletes_the_room() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    for seat in ("E", "S", "W"):
+        assert _sit_bot(alice, room, seat) == 302
+    assert _start(room, alice) == 302
+
+    hand = room.hands().first()
+    assert hand is not None
+    alice.refresh_from_db()
+    assert alice.current_hand == hand
+
+    bot_pks = {
+        getattr(hand, name).pk for name in hand.direction_names if getattr(hand, name).synthetic
+    }
+    assert bot_pks
+
+    response = _client_for(alice).post(reverse("app:hand-leave", kwargs={"pk": hand.pk}))
+    assert response.status_code == 302
+
+    assert not Tournament.objects.filter(pk=room.pk).exists()
+    # Deleting the room must not take the accounts of the people who were in it.
+    assert Player.objects.filter(pk__in=bot_pks).count() == len(bot_pks)
+
+
+@pytest.mark.django_db
+def test_chosen_seats_are_in_place_before_any_bot_bids() -> None:
+    alice = _human_player("alice")  # North, and North deals, so she opens the auction
+    room = _create_room(alice)
+    for seat in ("E", "S", "W"):
+        assert _sit_bot(alice, room, seat) == 302
+
+    assert _start(room, alice) == 302
+
+    hand = room.hands().first()
+    assert hand is not None
+    assert hand.North == alice
+    # The computers must not have bid from the movement's seating before the room's
+    # chosen seats were written into the hand.
+    assert not hand.calls.exists()
+
+
+@pytest.mark.django_db
+def test_a_director_cannot_open_a_room() -> None:
+    alice = _human_player("alice")
+    alice.is_director = True
+    alice.save(update_fields=["is_director"])
+
+    _client_for(alice).post(reverse("app:room-create"))
+
+    assert not Tournament.objects.filter(is_private=True).exists()
+
+
+@pytest.mark.django_db
+def test_a_director_cannot_take_a_room_seat() -> None:
+    alice = _human_player("alice")
+    room = _create_room(alice)
+    bob = _human_player("bob")
+    bob.is_director = True
+    bob.save(update_fields=["is_director"])
+
+    _join_room(bob, room)
+    _sit(bob, room, "E")
+
+    assert "bob" not in _seats(room).values()
+
+
+@pytest.mark.django_db
 def test_a_started_room_sends_its_members_to_their_hand() -> None:
     alice = _human_player("alice")
     room = _create_room(alice)

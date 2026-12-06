@@ -411,7 +411,12 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
             logger.info("%s", msg)
             context["missing_matchpoint_explanation"] = msg
 
-    if viewer is not None and viewer.partner is not None and not viewer.currently_seated:
+    if (
+        viewer is not None
+        and not viewer.is_director
+        and viewer.partner is not None
+        and not viewer.currently_seated
+    ):
         viewer_signup = app.models.TournamentSignup.objects.filter(player=viewer, tournament=t)
         logger.debug("%s is currently signed up for %s", viewer.name, viewer_signup)
 
@@ -428,6 +433,8 @@ def tournament_view(request: AuthedHttpRequest, pk: str) -> TemplateResponse:
     if t.status() is app.models.tournament.OpenForSignup:
         if viewer is None:
             context["signup_hint"] = "登录后才能报名参赛。"
+        elif viewer.is_director:
+            context["signup_hint"] = "裁判不参加比赛；想上场请让管理员把你变回普通用户。"
         elif viewer.partner is None:
             context["signup_hint"] = format_html(
                 "报名以搭档为单位：先{}再回来报名。",

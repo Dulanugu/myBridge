@@ -662,7 +662,12 @@ def _player_of(request: HttpRequest) -> app.models.Player | None:
 @require_http_methods(["POST"])
 @login_required
 def hand_leave_view(request: HttpRequest, pk: PK) -> HttpResponse:
-    """退出当前这一局（练习桌：结束练习；正式比赛：弃权，规则同「拆伙」）。"""
+    """离开牌桌。
+
+    练习桌：只是结束这一局练习。
+    私人房间：整个房间结束并删除。
+    正式比赛：比赛到此结束，按已经打完的牌结算，比赛记录保留。
+    """
     player = _player_of(request)
     if player is None:
         return redirect("app:home")
@@ -673,17 +678,40 @@ def hand_leave_view(request: HttpRequest, pk: PK) -> HttpResponse:
         return redirect("app:home")
 
     is_practice = hand.board.group == app.models.common.PRACTICE_BOARD_GROUP
-    player.abandon_my_hand(
-        reason="练习结束" if is_practice else None,
-        advance_round=not is_practice,
-    )
+    tournament = hand.board.tournament
 
     if is_practice:
+        player.abandon_my_hand(reason="练习结束", advance_round=False)
         django_web_messages.success(request, "已经离开练习桌。想再打一副，点「练习桌」。")
         return redirect("app:home")
 
-    django_web_messages.warning(request, "你退出了这一局，搭档也一起离开了这张桌子。")
-    return redirect("app:player", pk=player.pk)
+    if tournament.is_private:
+        app.models.tournament.delete_room(tournament)
+        django_web_messages.warning(request, "你离开了牌桌，这个房间已经结束并删除。")
+        return redirect("app:home")
+
+    app.models.tournament.end_and_settle(
+        tournament, reason=f"{player.name} 离开比赛，比赛结束"
+    )
+    django_web_messages.warning(request, "你离开了比赛，这场比赛已结束并按已打的牌结算。")
+    return redirect("app:tournament", pk=tournament.pk)
+
+
+def _leave_label_for(hand: app.models.Hand) -> str:
+    if hand.board.group == app.models.common.PRACTICE_BOARD_GROUP:
+        return "结束练习"
+    if hand.board.tournament.is_private:
+        return "离开牌桌"
+    return "离开比赛"
+
+
+def _leave_confirm_for(hand: app.models.Hand) -> str:
+    """What the 「离开牌桌」 button is about to cost, in one sentence."""
+    if hand.board.group == app.models.common.PRACTICE_BOARD_GROUP:
+        return "结束这一局练习吗？"
+    if hand.board.tournament.is_private:
+        return "离开牌桌会结束并删除这个房间，另外三个人也会一起被请离。确定吗？"
+    return "离开比赛会结束这场比赛并按已打的牌结算，其他桌也会一起结束。确定吗？"
 
 
 @require_http_methods(["POST"])
@@ -1036,6 +1064,8 @@ def _interactive_view(request: AuthedHttpRequest, hand: app.models.Hand) -> Http
             "trick_counts_string": app.readers.get_trick_counts_string(hand),
             "interaction_hint": app.readers.get_interaction_hint(hand=hand, viewer=as_viewed_by),
             "is_practice": hand.board.group == app.models.common.PRACTICE_BOARD_GROUP,
+            "leave_confirm": _leave_confirm_for(hand),
+            "leave_label": _leave_label_for(hand),
             "next_hand_url": _next_hand_url(hand, as_viewed_by),
         }
         | _auction_context_for_hand(hand)

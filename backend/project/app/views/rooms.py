@@ -108,6 +108,8 @@ def _claim_seat(
     seat = seat.upper()
     if seat not in app.models.RoomSeat.SEATS:
         raise ValueError("没有这个座位。")
+    if player.is_director:
+        raise ValueError("裁判不能上桌打牌；想打牌请先在管理台变回普通用户。")
 
     _ensure_seat_rows(tournament)
     with transaction.atomic():
@@ -184,6 +186,12 @@ def room_create_view(request: AuthedHttpRequest) -> HttpResponse:
     player = request.user.player
     assert player is not None
 
+    if player.is_director:
+        django_web_messages.warning(
+            request, "裁判不能开房间打牌；先在管理台把变回普通用户再来。"
+        )
+        return HttpResponseRedirect(reverse("app:lobby"))
+
     if player.currently_seated:
         django_web_messages.warning(request, "你正在一局牌里，打完或退出后再开房间。")
         return HttpResponseRedirect(reverse("app:lobby"))
@@ -214,6 +222,12 @@ def room_join_view(request: AuthedHttpRequest) -> HttpResponse:
 
     player = request.user.player
     assert player is not None
+
+    if player.is_director:
+        django_web_messages.warning(
+            request, "裁判不能上桌打牌；想打牌请先在管理台变回普通用户。"
+        )
+        return HttpResponseRedirect(reverse("app:lobby"))
 
     if tournament.signup_deadline_has_passed() or tournament.hands().exists():
         django_web_messages.warning(request, f"房间 {code} 已经开赛了。")
@@ -397,6 +411,11 @@ def _apply_chosen_seats(
         )
         if set(current.values()) != wanted_pks or current == wanted:
             continue
+        if hand.calls.exists():
+            # Should not happen: the room applies seats before letting any computer
+            # seat bid.  If it does, those calls stay positional and would be read
+            # as bids by whoever ends up in that seat.
+            logger.warning("%s already has bids; reseating it would reattribute them", hand)
         app.models.Hand.objects.filter(pk=hand.pk).update(**wanted)
 
 def _spare_bot(tournament: app.models.Tournament) -> app.models.Player:
@@ -574,7 +593,10 @@ def room_start_view(request: AuthedHttpRequest, code: str) -> HttpResponse:
 
             tournament.signup_deadline = timezone.now()
             tournament.save()
-            app.models.tournament._do_signup_expired_stuff(tournament)
+            # No bids yet: the chosen seats are applied below, and only then may the
+            # computer seats answer.  Advancing first would leave calls that belong
+            # to the movement's seating, which we are about to overwrite.
+            app.models.tournament._do_signup_expired_stuff(tournament, advance_bots=False)
     except (
         app.models.tournament.TournamentSignupError,
         app.models.PartnerException,

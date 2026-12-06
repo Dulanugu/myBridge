@@ -28,6 +28,7 @@ from app.models import (
     TournamentWithdrawal,
 )
 from app.models.tournament import (
+    DirectorCannotPlayError,
     NotOpenForSignupError,
     OpenForSignup,
     PlayerNeedsPartnerError,
@@ -246,6 +247,42 @@ def test_deadline_via_view(usual_setup: Hand, rf: RequestFactory) -> None:
         assert b"has passed" in response.content
 
 
+def test_a_director_cannot_sign_up(nobody_seated_nobody_signed_up: None) -> None:
+    Tournament.objects.update(signup_deadline=now() + datetime.timedelta(seconds=300))
+    tournament = Tournament.objects.get()
+    north = Player.objects.get_by_name("Jeremy Northam")
+    south = Player.objects.get_by_name("J.D. Souther")
+
+    north.is_director = True
+    north.save(update_fields=["is_director"])
+
+    with pytest.raises(DirectorCannotPlayError):
+        tournament.sign_up_player_and_partner(north)
+    assert not TournamentSignup.objects.filter(tournament=tournament).exists()
+
+    # A director for a partner blocks the pair just as well.
+    north.is_director = False
+    north.save(update_fields=["is_director"])
+    south.is_director = True
+    south.save(update_fields=["is_director"])
+    north = Player.objects.get(pk=north.pk)
+    with pytest.raises(DirectorCannotPlayError):
+        tournament.sign_up_player_and_partner(north)
+
+
+def test_a_director_sees_no_signup_button(client: Client, nobody_seated_nobody_signed_up: None) -> None:
+    Tournament.objects.update(signup_deadline=now() + datetime.timedelta(seconds=300))
+    tournament = Tournament.objects.get()
+    north = Player.objects.get_by_name("Jeremy Northam")
+    north.is_director = True
+    north.save(update_fields=["is_director"])
+
+    client.force_login(north.user)
+    body = client.get(reverse("app:tournament", kwargs={"pk": tournament.pk})).content.decode()
+    assert "裁判不参加比赛" in body
+    assert 'type="submit">报名参赛</button>' not in body
+
+
 def test_signups(nobody_seated_nobody_signed_up: None) -> None:
     north = Player.objects.get_by_name("Jeremy Northam")
     south = Player.objects.get_by_name("J.D. Souther")
@@ -352,10 +389,11 @@ def test_a_director_starts_the_event_when_two_pairs_are_in(
     client: Client, nobody_seated: None
 ) -> None:
     tournament = Tournament.objects.get()
-    north = Player.objects.get_by_name("Jeremy Northam")
-    north.is_director = True
-    north.save()
-    client.force_login(north.user)
+    director = Player.objects.create(
+        user=auth.models.User.objects.create_user("umpire", password="."),
+        is_director=True,
+    )
+    client.force_login(director.user)
     url = reverse("app:tournament", kwargs={"pk": tournament.pk})
 
     assert "开始比赛" in client.get(url).content.decode()
@@ -363,8 +401,11 @@ def test_a_director_starts_the_event_when_two_pairs_are_in(
     response = client.post(reverse("app:tournament-start", kwargs={"pk": tournament.pk}))
     assert response.status_code == 302
     assert tournament.hands().exists()
-    # No computer pairs were invented: the four signups are the whole field.
-    assert Player.objects.count() == 4
+
+    # No computer pairs were invented, and the referee is not sitting at the table.
+    hand = tournament.hands().first()
+    assert hand is not None
+    assert director.pk not in {p.pk for p in hand.players()}
 
 
 def test_an_ordinary_player_cannot_start_the_event(
@@ -409,9 +450,12 @@ def test_four_humans_choose_seats_and_start_at_one_table(
     west = Player.objects.get_by_name("Adam West")
     assert east.partner == west
 
+    director = Player.objects.create(
+        user=auth.models.User.objects.create_user("umpire", password="."),
+        is_director=True,
+    )
+
     client.force_login(north.user)
-    north.is_director = True
-    north.save()
     url = reverse("app:tournament", kwargs={"pk": tournament.pk})
     assert "座位" in client.get(url).content.decode()
 
@@ -424,6 +468,7 @@ def test_four_humans_choose_seats_and_start_at_one_table(
 
     # The director starts it, with exactly these four people: one table, no bots, and
     # the deal follows the seats they picked.
+    client.force_login(director.user)
     client.post(reverse("app:tournament-start", kwargs={"pk": tournament.pk}))
     tournament.refresh_from_db()
     assert tournament.signed_up_players().count() == 4
@@ -435,6 +480,32 @@ def test_four_humans_choose_seats_and_start_at_one_table(
         west.pk,
         south.pk,
     )
+
+
+def test_a_player_leaving_ends_and_settles_the_tournament(
+    client: Client, nobody_seated: None
+) -> None:
+    tournament = Tournament.objects.get()
+    tournament.signup_deadline = now() - datetime.timedelta(seconds=10)
+    tournament.save(update_fields=["signup_deadline"])
+    app.models.tournament._do_signup_expired_stuff(tournament)
+    tournament.refresh_from_db()
+
+    hand = tournament.hands().first()
+    assert hand is not None
+    leaver = hand.North
+    leaver.refresh_from_db()
+    assert leaver.current_hand == hand
+
+    client.force_login(leaver.user)
+    response = client.post(reverse("app:hand-leave", kwargs={"pk": hand.pk}))
+    assert response.status_code == 302
+
+    # Settled, not deleted: the competition keeps its record.
+    tournament.refresh_from_db()
+    assert Tournament.objects.filter(pk=tournament.pk).exists()
+    assert tournament.is_complete
+    assert not tournament.hands().filter(is_complete=False, abandoned_because__isnull=True).exists()
 
 
 def test_one_pair_alone_gets_no_computer_opponents(

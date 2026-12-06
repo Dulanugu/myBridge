@@ -28,10 +28,10 @@
             <form method="post"
                   action="{% url 'app:hand-leave' hand.pk %}"
                   class="game-leave m-0"
-                  onsubmit="return confirm('{% if is_practice %}结束这一局练习吗？{% else %}退出这局会让搭档也离开牌桌，而且这一局按弃权算。确定吗？{% endif %}');">
+                  onsubmit="return confirm('{{ leave_confirm|escapejs }}');">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-sm">
-                    {% if is_practice %}结束练习{% else %}离开牌桌{% endif %}
+                    {% if is_practice %}结束练习{% else %}{{ leave_label }}{% endif %}
                 </button>
             </form>
         {% endif %}

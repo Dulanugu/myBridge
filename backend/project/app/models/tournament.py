@@ -49,6 +49,10 @@ class NotOpenForSignupError(TournamentSignupError):
     pass
 
 
+class DirectorCannotPlayError(TournamentSignupError):
+    """裁判不参赛：这个角色在场边执法，不坐到桌子上去。"""
+
+
 class NoPairs(Exception):
     pass
 
@@ -71,7 +75,13 @@ def new_room_code() -> str:
     return "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(ROOM_CODE_LENGTH))
 
 
-def _do_signup_expired_stuff(tour: "Tournament") -> None:
+def _do_signup_expired_stuff(tour: "Tournament", *, advance_bots: bool = True) -> None:
+    """Turn a closed signup list into hands.
+
+    `advance_bots=False` is for a private room that wants to write its own chosen
+    seats into the fresh hands *before* any computer seat bids: a bid made from the
+    old seating would otherwise be re-attributed to whoever moves into that seat.
+    """
     with transaction.atomic():
         if tour.hands().exists():
             logger.debug("'%s' looks like it has hands already; bailing", tour)
@@ -108,7 +118,7 @@ def _do_signup_expired_stuff(tour: "Tournament") -> None:
     # Only if a human is in the event.  An all-computer event needs nobody to wait
     # on it (and tests create plenty of those); a human's event must not sit there
     # while the seat on turn happens to be a computer.
-    if tour.players().filter(synthetic=False).exists():
+    if advance_bots and tour.players().filter(synthetic=False).exists():
         import app.practice
 
         try:
@@ -360,14 +370,45 @@ def _finish_play(tour: Tournament) -> None:
 
 def _start_play(tour: Tournament) -> None:
     """Turn a closed signup list into hands."""
-    # There's no column to claim here: play_completion_deadline can't be computed until
-    # the movement exists, which needs the hands.  So we let the database refuse the
+    # No column to claim here: play_completion_deadline can't be computed until the
+    # movement exists, which needs the hands.  So we let the database refuse the
     # duplicate -- Hand is unique on (board, table_display_number) -- and because
     # _do_signup_expired_stuff is one transaction, the loser's work rolls back.
     try:
         _do_signup_expired_stuff(tour)
     except IntegrityError:
         logger.info("%s: another clock created these hands first", tour)
+
+
+def end_and_settle(tour: "Tournament", *, reason: str) -> None:
+    """End the event now and settle it on the boards already played.
+
+    The competition row and its played boards stay: a match keeps its record.  Hands
+    still in flight are abandoned, seats are released, and `completed_at` is stamped so
+    the final standings cover exactly what was played.
+    """
+    with transaction.atomic():
+        if not Tournament.objects.filter(pk=tour.pk, completed_at__isnull=True).update(
+            completed_at=timezone.now()
+        ):
+            return
+
+        tour.abandon_all_hands(reason=reason)
+        # Same as the deadline path: a completed event's signups are dead weight, and
+        # they would otherwise block those players' next signup (player is OneToOne).
+        TournamentSignup.objects.filter(tournament=tour).delete()
+
+
+def delete_room(tour: "Tournament") -> None:
+    """Delete a private room and everything in it, without taking accounts with it.
+
+    `Player.current_hand` cascades when a Hand is deleted, so everyone is lifted out
+    of the room's hands before the rows go.
+    """
+    with transaction.atomic():
+        tour.abandon_all_hands(reason="房间结束")
+        TournamentSignup.objects.filter(tournament=tour).delete()
+        tour.delete()
 
 
 def _next_deadline_after(now: datetime.datetime) -> datetime.datetime:
@@ -1086,6 +1127,12 @@ class Tournament(models.Model):
 
         if player.partner is None:
             raise PlayerNeedsPartnerError(f"{player.name} 还没有搭档")
+        for p in (player, player.partner):
+            if p.is_director:
+                raise DirectorCannotPlayError(
+                    f"{p.name} 是裁判，不能报名比赛；想让 TA 参赛，"
+                    "先在管理台把 TA 变回普通用户。"
+                )
         if any(p.currently_seated for p in (player, player.partner)):
             busy = player if player.currently_seated else player.partner
             raise PlayerNotSeatedError(

@@ -1,17 +1,15 @@
-"""管理台：管理员（staff）管人和机器人；裁判权限从这里发出去。
-
-注意这套测试**没有按用户要求在本机跑过**（他说做完先不要跑），第一次跑会在 CI 里。
-"""
+"""管理台：只干一件事 —— 发/收裁判权限，页面就是普通用户和裁判两份名单。"""
 
 import datetime
 
 import pytest
 from django.contrib.auth import models as auth_models
-from django.test import Client
+from django.test import Client, RequestFactory
 from django.utils import timezone
 
 import app.models
 from app.testutils import create_a_tournament
+from app.views.console import console_view
 
 
 def _a_staff() -> auth_models.User:
@@ -25,14 +23,11 @@ def _a_player(name: str = "regular") -> app.models.Player:
     return app.models.Player.objects.create(user=auth_models.User.objects.create_user(name))
 
 
-def _an_old_robot(name_prefix: str = "_") -> app.models.Player:
-    """A synthetic player as if it had been left over from an earlier session."""
-    robot = app.models.Player.objects.create_synthetic()
-    app.models.Player.objects.filter(pk=robot.pk).update(
-        created=timezone.now() - datetime.timedelta(hours=2)
-    )
-    robot.refresh_from_db()
-    return robot
+def _console_context(staff: auth_models.User) -> dict:
+    request = RequestFactory().get("/console/")
+    request.user = staff
+    response = console_view(request)
+    return response.context_data
 
 
 @pytest.mark.django_db
@@ -40,14 +35,27 @@ def test_only_an_admin_may_open_the_console() -> None:
     _a_player()
     client = Client()
 
-    assert not client.login(username="regular", password="x")
     client.force_login(auth_models.User.objects.get(username="regular"))
     assert client.get("/console/").status_code == 403
 
     client.force_login(_a_staff())
     body = client.get("/console/").content.decode()
     assert "管理台" in body
-    assert "给选手发裁判权限" in body or "设为裁判" in body
+    assert "普通用户" in body
+    assert "裁判" in body
+
+
+@pytest.mark.django_db
+def test_the_console_lists_users_and_directors_separately() -> None:
+    normal = _a_player("normal")
+    director = _a_player("director")
+    director.is_director = True
+    director.save(update_fields=["is_director"])
+
+    context = _console_context(_a_staff())
+
+    assert [row["name"] for row in context["directors"]] == [director.name]
+    assert [row["name"] for row in context["users"]] == [normal.name]
 
 
 @pytest.mark.django_db
@@ -66,97 +74,48 @@ def test_an_admin_can_give_and_take_away_director_rights() -> None:
 
 
 @pytest.mark.django_db
-def test_a_robot_may_not_be_made_a_director() -> None:
+def test_promoting_drops_the_signup_and_demoting_allows_it_again() -> None:
+    player = _a_player("promotee")
+    partner = _a_player("promotee_partner")
+    player.partner_with(partner)
+    tournament = app.models.Tournament.objects.create(
+        signup_deadline=timezone.now() + datetime.timedelta(hours=1)
+    )
+    tournament.sign_up_player_and_partner(player)
+    assert app.models.TournamentSignup.objects.filter(tournament=tournament).count() == 2
+
+    client = Client()
+    client.force_login(_a_staff())
+    client.post(f"/console/player/{player.pk}/director/")
+
+    player.refresh_from_db()
+    assert player.is_director
+    # A referee does not play: their pair is out of the event.
+    assert not app.models.TournamentSignup.objects.filter(tournament=tournament).exists()
+
+    client.post(f"/console/player/{player.pk}/director/")
+    player.refresh_from_db()
+    assert not player.is_director
+    tournament.sign_up_player_and_partner(player)
+    assert app.models.TournamentSignup.objects.filter(tournament=tournament).count() == 2
+
+
+@pytest.mark.django_db
+def test_a_robot_is_not_listed_and_may_not_be_made_a_director() -> None:
     robot = app.models.Player.objects.create_synthetic()
     client = Client()
     client.force_login(_a_staff())
 
-    client.post(f"/console/player/{robot.pk}/director/")
+    context = _console_context(auth_models.User.objects.get(username="boss"))
+    assert robot.name not in [row["name"] for row in context["users"]]
+    assert robot.name not in [row["name"] for row in context["directors"]]
 
+    client.post(f"/console/player/{robot.pk}/director/")
     robot.refresh_from_db()
     assert not robot.is_director
 
 
-@pytest.mark.django_db
-def test_an_idle_robot_can_be_retired_but_one_that_played_may_not() -> None:
-    client = Client()
-    client.force_login(_a_staff())
-
-    idle = _an_old_robot()
-    client.post(f"/console/player/{idle.pk}/retire/")
-    assert not app.models.Player.objects.filter(pk=idle.pk).exists()
-
-    # A robot at a table has hands pointing at it, and Hand's seat columns cascade:
-    # deleting it would take the hand with it.
-    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
-    hand = tournament.hands().first()
-    assert hand is not None
-    played = hand.North
-    app.models.Player.objects.filter(pk=played.pk).update(
-        created=timezone.now() - datetime.timedelta(hours=2)
-    )
-
-    client.post(f"/console/player/{played.pk}/retire/")
-    assert app.models.Player.objects.filter(pk=played.pk).exists(), "a hand's player was deleted"
-
-
-@pytest.mark.django_db
-def test_an_admin_can_clear_a_seat() -> None:
-    tournament = create_a_tournament(stage="playing", num_pairs=2, boards_per_round_per_table=1)
-    hand = tournament.hands().first()
-    assert hand is not None
-    seated = hand.North
-    assert seated.current_hand_id == hand.pk
-
-    client = Client()
-    client.force_login(_a_staff())
-    client.post(f"/console/player/{seated.pk}/unseat/")
-
-    seated.refresh_from_db()
-    hand.refresh_from_db()
-    assert seated.current_hand_id is None
-    assert hand.is_abandoned
-
-
-@pytest.mark.django_db
-def test_an_admin_can_open_a_new_account() -> None:
-    client = Client()
-    client.force_login(_a_staff())
-
-    response = client.post(
-        "/console/user/create/",
-        {"username": "newbie", "password": "a-long-enough-password-42", "is_director": "on"},
-    )
-
-    assert response.status_code == 302
-    user = auth_models.User.objects.get(username="newbie")
-    assert user.check_password("a-long-enough-password-42")
-    player = app.models.Player.objects.get(user=user)
-    assert player.is_director
-    assert not user.is_staff
-
-
-@pytest.mark.django_db
-def test_opening_an_account_with_a_taken_name_is_refused() -> None:
-    _a_player("taken")
-    client = Client()
-    client.force_login(_a_staff())
-
-    client.post("/console/user/create/", {"username": "taken", "password": "whatever-long-42"})
-
-    assert auth_models.User.objects.filter(username="taken").count() == 1
-
-
-@pytest.mark.django_db
-def test_an_admin_can_set_somebodys_password() -> None:
-    player = _a_player("forgetful")
-    client = Client()
-    client.force_login(_a_staff())
-
-    client.post(f"/console/player/{player.pk}/password/", {"password": "brand-new-password-42"})
-
-    player.user.refresh_from_db()
-    assert player.user.check_password("brand-new-password-42")
+# ── 清理用的模型函数（管理台页面不再暴露，`tidy_tournaments` 命令仍在用） ──
 
 
 @pytest.mark.django_db
